@@ -184,8 +184,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-export function useCart() {
+/**
+ * Outside a CartProvider (should never happen: the root layout wraps the whole site; seen once in production on
+ * 6 Nov 2026 during server rendering, not reproducible): an empty, not-yet-loaded cart instead of failing the
+ * whole page. Logged so it stays visible. Nothing can be added to it (add → false).
+ */
+const NO_CART: CartState = {
+  lines: [], count: 0, itemsTotal: 0, hydrated: false, couponCode: null, location: null,
+  add: () => false, setQuantity: () => {}, remove: () => {}, clear: () => {}, quantityOf: () => 0,
+  setCouponCode: () => {}, setLocation: () => {}, replaceAll: () => {}, syncPrices: () => {},
+};
+
+export function useCart(): CartState {
   const c = useContext(Ctx);
-  if (!c) throw new Error("useCart must be used inside CartProvider");
+  if (!c) {
+    console.error("[cart] useCart used outside CartProvider — rendering an empty cart", typeof window === "undefined" ? "(server)" : "(browser)");
+    return NO_CART;
+  }
   return c;
 }
