@@ -41,7 +41,7 @@ export async function parseBody<S extends z.ZodType>(req: Request, schema: S): P
 
 type Handler<C> = (req: Request, ctx: C) => Promise<Response>;
 
-/** Wrap a route handler: converts thrown HttpErrors to JSON and hides internal errors. */
+/** Wrap a route handler: converts thrown HttpErrors to JSON and hides internal errors. Admin changes are audit-logged. */
 export function route<C = unknown>(fn: Handler<C>): Handler<C> {
   return async (req, ctx) => {
     // Admin/staff saves are written to admin_audit_log (who, what, result) after they finish.

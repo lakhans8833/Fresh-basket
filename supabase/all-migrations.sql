@@ -2819,6 +2819,126 @@ revoke all on public.admin_request_log from anon, authenticated;
 -- refuses to save such a pack, and the shop never shows it as a discount anyway).
 update public.product_variants set mrp = null where mrp is not null and mrp < price;
 
+-- ===== supabase/migrations/20261104000001_stock_movements_admin_audit.sql =====
+-- Production-readiness audit (4 Nov 2026), part 1 — RECONCILED 5 Nov 2026.
+--
+-- This branch originally created public.stock_movements and public.admin_audit_log here. Before it was
+-- merged, the same two tables (same names, different columns) went live with
+-- 20261105000001_admin_audit_log_and_stock_ledger.sql (PR #36). Creating them here as well would leave a
+-- database with whichever shape ran first and a stock trigger writing columns that don't exist (every
+-- order would fail). So this file now only adds the helper below; the tables come from 20261105000001 and
+-- 20261105000002 adds what this branch needs on top (order id per movement, labels, stricter grants).
+-- This file was never applied to the production database (the branch wasn't merged; preview builds don't
+-- migrate), so changing it is safe.
+
+-- Reads a transaction-local uuid label; a malformed value is ignored rather than failing the stock change.
+create or replace function public.fb_setting_uuid(p_name text) returns uuid
+language plpgsql stable set search_path = public as $$
+declare v text := nullif(current_setting(p_name, true), '');
+begin
+  return v::uuid;
+exception when invalid_text_representation then
+  return null;
+end $$;
+revoke all on function public.fb_setting_uuid(text) from public, anon, authenticated;
+
+-- Rollback: drop function if exists public.fb_setting_uuid(text);
+
+-- ===== supabase/migrations/20261104000002_utr_hold_fk_indexes_column_grants.sql =====
+-- Production-readiness audit (4 Nov 2026), part 2. No data is changed or deleted.
+--
+-- 1. UPI orders whose customer reported a UTR (payment reference) are no longer auto-cancelled as
+--    "payment failed" when their hold expires: the money may well have arrived. They stay reserved for
+--    48 hours after the UTR was sent, shown on the Admin dashboard ("UPI payments to check"), so staff can
+--    check the bank and confirm (or cancel with a refund). After 48 h unchecked they expire as before.
+--    release_expired_reservations() is otherwise unchanged (same lock order as 20261031000001).
+-- 2. Indexes for foreign keys on tables that grow with every order (order_items → product/variant,
+--    orders → coupon): used by "has this product/pack been ordered?" checks and ON DELETE SET NULL scans,
+--    which otherwise read every order line while holding the product row lock checkout needs.
+-- 3. Column-level read grants. RLS limits WHICH ROWS a signed-in customer can read through the Supabase
+--    API, not which columns: customers could read staff ids (order_events.actor, order_adjustments
+--    .created_by / done_by) and internal order fields (idempotency key, request fingerprint, payment
+--    preparation token). Customers keep every other column of their own rows.
+
+create or replace function public.release_expired_reservations() returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ids uuid[];
+  v_id uuid;
+  v_status text;
+  v_count integer := 0;
+begin
+  select coalesce(array_agg(id order by reservation_expires_at), '{}') into v_ids
+    from (
+      select id, reservation_expires_at from public.orders
+       where status in ('pending_payment', 'pending_confirmation') and reservation_expires_at < now()
+         -- A customer-reported UPI payment waits for staff to check the bank (up to 48 h after the UTR).
+         and not (payment_method = 'upi' and upi_reference is not null
+                  and coalesce(upi_reference_at, now()) > now() - interval '48 hours')
+       order by reservation_expires_at
+       for update skip locked
+    ) o;
+  if cardinality(v_ids) = 0 then
+    return 0;
+  end if;
+
+  -- Same lock order as checkout: products (by id), then their packs, then coupons (by id).
+  perform 1 from public.products p
+   where p.id in (select v.product_id from public.order_items oi join public.product_variants v on v.id = oi.variant_id
+                   where oi.order_id = any(v_ids))
+   order by p.id for update;
+  perform 1 from public.product_variants v
+   where v.id in (select oi.variant_id from public.order_items oi where oi.order_id = any(v_ids))
+   order by v.id for update;
+  perform 1 from public.coupons c
+   where c.id in (select cr.coupon_id from public.coupon_redemptions cr where cr.order_id = any(v_ids))
+   order by c.id for update;
+
+  foreach v_id in array v_ids loop
+    select status into v_status from public.orders where id = v_id;
+    perform public.cancel_order(
+      v_id, 'system',
+      case when v_status = 'pending_payment' then 'Payment was not completed in time'
+           else 'Not confirmed by the store in time' end);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end $$;
+revoke all on function public.release_expired_reservations() from public, anon, authenticated;
+
+create index if not exists order_items_variant_idx on public.order_items (variant_id);
+create index if not exists order_items_product_idx on public.order_items (product_id);
+create index if not exists orders_coupon_idx on public.orders (coupon_id) where coupon_id is not null;
+
+-- Column grants: all current columns except the internal ones listed here.
+do $$
+declare
+  t record;
+  cols text;
+begin
+  for t in
+    select * from (values
+      ('orders', array['idempotency_key', 'request_fingerprint', 'payment_prep_token', 'payment_prep_at']),
+      ('order_events', array['actor']),
+      ('order_adjustments', array['created_by', 'done_by'])
+    ) as x(tbl, hidden)
+  loop
+    if to_regclass('public.' || t.tbl) is null then
+      continue;
+    end if;
+    select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into cols
+      from information_schema.columns
+     where table_schema = 'public' and table_name = t.tbl and column_name <> all (t.hidden);
+    execute format('revoke select on public.%I from authenticated', t.tbl);
+    execute format('grant select (%s) on public.%I to authenticated', cols, t.tbl);
+  end loop;
+end $$;
+
+-- Rollback (by hand, only if needed):
+--   grant select on public.orders, public.order_events, public.order_adjustments to authenticated;
+--   drop index if exists public.order_items_variant_idx, public.order_items_product_idx, public.orders_coupon_idx;
+--   and re-run release_expired_reservations() from 20261031000001_release_lock_order_and_order_numbers.sql.
+
 -- ===== supabase/migrations/20261105000001_admin_audit_log_and_stock_ledger.sql =====
 -- Audit round 8 (5 Nov 2026). Two add-only history tables; nothing existing is changed or removed.
 -- To undo: drop trigger stock_movement_variants on public.product_variants;
@@ -2909,6 +3029,315 @@ drop trigger if exists stock_movement_products on public.products;
 create trigger stock_movement_products after insert or update of stock_grams on public.products
   for each row execute function public.log_stock_movement();
 
+-- ===== supabase/migrations/20261105000002_stock_ledger_order_and_grants.sql =====
+-- Reconciles the stock ledger / admin audit log of 20261105000001 (live) with the production-readiness
+-- branch (5 Nov 2026). Additive and re-runnable; nothing is deleted.
+--  - stock_movements gets order_id (which order moved the stock) + index.
+--  - log_stock_movement(): labels from fb.stock_reason / fb.order_id / fb.actor (unlabelled changes are
+--    still recorded as 'unlabelled'); a weight pack of a product sold by weight mirrors the product total,
+--    so only the product row is logged — but a non-weight pack ("1 bunch") of such a product is logged.
+--  - One trigger per table (drops the other branch's trigger names if a database has them).
+--  - Customers can't read either table at all (was: allowed, then RLS returned no rows).
+
+alter table public.stock_movements add column if not exists order_id uuid;
+create index if not exists stock_movements_order_idx on public.stock_movements (order_id) where order_id is not null;
+
+create or replace function public.log_stock_movement() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_reason text := nullif(left(current_setting('fb.stock_reason', true), 120), '');
+  v_order uuid := public.fb_setting_uuid('fb.order_id');
+  v_actor uuid := public.fb_setting_uuid('fb.actor');
+  v_before bigint;
+  v_after bigint;
+begin
+  if tg_table_name = 'product_variants' then
+    if exists (select 1 from products p where p.id = new.product_id and p.stock_grams is not null)
+       and pack_label_grams(new.label) is not null then
+      return null;
+    end if;
+    v_before := case when tg_op = 'INSERT' then 0 else coalesce(old.stock, 0) end;
+    v_after := coalesce(new.stock, 0);
+    if v_before = v_after then return null; end if;
+    insert into stock_movements (product_id, variant_id, unit, before, after, change, reason, order_id, actor_id)
+    values (new.product_id, new.id, 'packs', v_before, v_after, v_after - v_before,
+            coalesce(v_reason, case when tg_op = 'INSERT' then 'new pack' else 'unlabelled' end), v_order, v_actor);
+  else
+    v_before := case when tg_op = 'INSERT' then null else old.stock_grams end;
+    v_after := new.stock_grams;
+    if v_after is null or v_before is not distinct from v_after then return null; end if;
+    insert into stock_movements (product_id, variant_id, unit, before, after, change, reason, order_id, actor_id)
+    values (new.id, null, 'grams', coalesce(v_before, 0), v_after, v_after - coalesce(v_before, 0),
+            coalesce(v_reason, case when tg_op = 'INSERT' then 'new product' else 'unlabelled' end), v_order, v_actor);
+  end if;
+  return null;
+end $$;
+revoke all on function public.log_stock_movement() from public, anon, authenticated;
+
+drop trigger if exists products_log_stock on public.products;
+drop trigger if exists product_variants_log_stock on public.product_variants;
+drop trigger if exists stock_movement_variants on public.product_variants;
+create trigger stock_movement_variants after insert or update of stock on public.product_variants
+  for each row execute function public.log_stock_movement();
+drop trigger if exists stock_movement_products on public.products;
+create trigger stock_movement_products after insert or update of stock_grams on public.products
+  for each row execute function public.log_stock_movement();
+
+drop policy if exists "staff read the stock ledger" on public.stock_movements;
+drop policy if exists "admins read the audit log" on public.admin_audit_log;
+revoke all on public.stock_movements, public.admin_audit_log from anon, authenticated;
+do $$ begin
+  if to_regclass('public.stock_movements_id_seq') is not null then
+    revoke all on sequence public.stock_movements_id_seq from anon, authenticated;
+  end if;
+  if to_regclass('public.admin_audit_log_id_seq') is not null then
+    revoke all on sequence public.admin_audit_log_id_seq from anon, authenticated;
+  end if;
+end $$;
+
+-- Rollback (by hand): re-run log_stock_movement() and the grants/policies from 20261105000001;
+--   drop index if exists public.stock_movements_order_idx; (order_id column can stay: unused).
+
+-- ===== supabase/migrations/20261105000003_mark_order_paid_transient_errors.sql =====
+-- FB-33 (5 Nov 2026): mark_order_paid's late-payment revival caught EVERY error ("when others"), so a
+-- transient failure (deadlock 40P01, lock_not_available 55P03, serialization_failure 40001, a dropped
+-- connection…) turned a paid order that could still be fulfilled into refund_pending for good.
+-- Now the "can't be fulfilled" cases raise SQLSTATE P0F01 ('revival_blocked'), only that is caught, and
+-- everything else propagates: the transaction rolls back, the webhook answers 500 and Razorpay retries.
+-- The function is copied exactly from its latest version (20261027000002_paid_after_slot_and_failed_delivery.sql)
+-- with only those changes.
+
+create or replace function public.mark_order_paid(
+  p_order_id uuid,
+  p_provider text,
+  p_provider_order_id text,
+  p_payment_id text,
+  p_amount integer,
+  p_source text
+) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  v_order public.orders;
+  v_item record;
+  v_coupon public.coupons;
+  v_coupon_id uuid;
+  v_slot public.delivery_slots;
+  v_n integer;
+  v_today date := (now() at time zone 'Asia/Kolkata')::date;
+  v_reason text;
+  v_slot_note text;
+  v_detail text;
+  v_new_payment boolean;
+begin
+  select * into v_order from public.orders where id = p_order_id for update;
+  if not found then
+    return 'not_found';
+  end if;
+
+  insert into public.payments (order_id, provider, provider_order_id, provider_payment_id, amount, status, source)
+  values (p_order_id, p_provider, p_provider_order_id, p_payment_id, p_amount, 'captured', p_source)
+  on conflict (provider, provider_payment_id) do nothing;
+  v_new_payment := found;
+
+  -- A payment id already recorded for ANOTHER order is never reused to pay this one.
+  if not v_new_payment and exists (
+    select 1 from public.payments
+     where provider = p_provider and provider_payment_id = p_payment_id and order_id <> p_order_id
+  ) then
+    insert into public.order_events (order_id, status, note, actor)
+    values (p_order_id, v_order.status, format('Payment %s belongs to another order — not applied, needs review', p_payment_id), 'system');
+    return 'payment_reused';
+  end if;
+
+  if v_order.payment_status in ('paid', 'refund_pending', 'refunded') then
+    -- A second, different payment for an order that is already paid: flag it so staff refund it.
+    if v_new_payment then
+      insert into public.order_events (order_id, status, note, actor)
+      values (p_order_id, v_order.status, format('Second payment %s (%s paise) received for an order that was already paid — refund required', p_payment_id, p_amount), 'system');
+      return 'duplicate_payment';
+    end if;
+    return 'already_processed';
+  end if;
+
+  if p_amount <> v_order.total then
+    insert into public.order_events (order_id, status, note, actor)
+    values (p_order_id, v_order.status, format('Payment %s amount %s does not match order total %s — needs review', p_payment_id, p_amount, v_order.total), 'system');
+    return 'amount_mismatch';
+  end if;
+
+  if v_order.status = 'pending_payment' then
+    -- Paid in time for the hold, but the booked delivery window may already be over (UPI/payment-link
+    -- holds last up to 24 h; staff may verify a UPI payment late): don't promise a past slot — keep the
+    -- order, deliver today or later at a time agreed with the customer, like a late payment.
+    v_slot_note := null;
+    if v_order.delivery_date < v_today then
+      v_slot_note := 'the delivery date had passed';
+    elsif v_order.slot_id is not null then
+      select * into v_slot from public.delivery_slots where id = v_order.slot_id;
+      if found and now() >= ((v_order.delivery_date + v_slot.end_time) at time zone 'Asia/Kolkata') then
+        v_slot_note := 'the delivery slot had ended';
+      end if;
+    end if;
+    if v_slot_note is null then
+      update public.orders
+         set status = 'placed', payment_status = 'paid', paid_at = now(), reservation_expires_at = null
+       where id = p_order_id;
+      insert into public.order_events (order_id, status, note, actor)
+      values (p_order_id, 'placed', 'Payment confirmed', 'system');
+    else
+      update public.orders
+         set status = 'placed', payment_status = 'paid', paid_at = now(), reservation_expires_at = null,
+             slot_id = null, delivery_date = greatest(v_order.delivery_date, v_today), slot_label = 'Delivery time confirmed on WhatsApp'
+       where id = p_order_id;
+      insert into public.order_events (order_id, status, note, actor)
+      values (p_order_id, 'placed',
+              format('Payment confirmed. %s, so the store will agree a new delivery time with you.', initcap(left(v_slot_note, 1)) || substr(v_slot_note, 2)),
+              'system');
+    end if;
+    return 'paid';
+  end if;
+
+  if v_order.status = 'cancelled' and v_order.stock_released and v_order.cancelled_reason = 'Payment was not completed in time' then
+    begin
+      -- 1. Every item must still exist and be sellable. No inner join: a missing variant/product fails.
+      select count(*) into v_n
+        from public.order_items oi
+        left join public.product_variants v on v.id = oi.variant_id
+        left join public.products p on p.id = v.product_id
+        left join public.categories c on c.id = p.category_id
+       where oi.order_id = p_order_id
+         and (v.id is null or not v.active or p.id is null or not p.active or c.id is null or not c.active);
+      if v_n > 0 then
+        raise exception 'revival_blocked' using errcode = 'P0F01', detail = 'an item in the order is no longer available';
+      end if;
+
+      -- 2. Stock, same lock order as checkout (products by id), with the pack size that was sold.
+      for v_item in
+        select oi.variant_id, oi.quantity, oi.variant_label
+          from public.order_items oi join public.product_variants v on v.id = oi.variant_id
+         where oi.order_id = p_order_id
+         order by v.product_id, oi.variant_id
+      loop
+        if not public.take_stock(v_item.variant_id, v_item.quantity, true, v_item.variant_label) then
+          raise exception 'revival_blocked' using errcode = 'P0F01', detail = 'items are out of stock';
+        end if;
+      end loop;
+
+      -- 3. Coupon: locked and re-validated, this order excluded from its own counts.
+      if v_order.coupon_id is null and v_order.discount > 0 then
+        raise exception 'revival_blocked' using errcode = 'P0F01', detail = 'the coupon used no longer exists';
+      end if;
+      if v_order.coupon_id is not null then
+        select * into v_coupon from public.coupons where id = v_order.coupon_id for update;
+        if not found then
+          raise exception 'revival_blocked' using errcode = 'P0F01', detail = 'the coupon used no longer exists';
+        end if;
+        if not v_coupon.active or (v_coupon.ends_at is not null and v_coupon.ends_at < now()) then
+          raise exception 'revival_blocked' using errcode = 'P0F01', detail = format('coupon %s is no longer valid', v_coupon.code);
+        end if;
+        if v_coupon.usage_limit is not null then
+          select count(*) into v_n from public.coupon_redemptions where coupon_id = v_coupon.id and order_id <> p_order_id;
+          if greatest(v_n, v_coupon.used_count) >= v_coupon.usage_limit then
+            raise exception 'revival_blocked' using errcode = 'P0F01', detail = format('coupon %s has reached its usage limit', v_coupon.code);
+          end if;
+        end if;
+        if v_coupon.per_user_limit is not null and v_order.user_id is not null then
+          select count(*) into v_n from public.coupon_redemptions
+           where coupon_id = v_coupon.id and user_id = v_order.user_id and order_id <> p_order_id;
+          if v_n >= v_coupon.per_user_limit then
+            raise exception 'revival_blocked' using errcode = 'P0F01', detail = format('coupon %s was already used by this customer', v_coupon.code);
+          end if;
+        end if;
+        if coalesce(v_coupon.first_order_only, false) then
+          select count(*) into v_n from public.orders
+           where user_id = v_order.user_id and status <> 'cancelled' and id <> p_order_id;
+          if v_order.user_id is null or v_n > 0 then
+            raise exception 'revival_blocked' using errcode = 'P0F01', detail = format('coupon %s is for a first order only', v_coupon.code);
+          end if;
+        end if;
+        insert into public.coupon_redemptions (coupon_id, order_id, user_id)
+        values (v_coupon.id, p_order_id, v_order.user_id)
+        on conflict (order_id) do nothing
+        returning coupon_id into v_coupon_id;
+        if v_coupon_id is not null then
+          update public.coupons set used_count = used_count + 1 where id = v_coupon_id;
+        end if;
+      end if;
+
+      -- 4. Delivery slot (locked last, like checkout). Not usable → no slot, today, agreed with customer.
+      v_slot_note := null;
+      if v_order.slot_id is not null then
+        select * into v_slot from public.delivery_slots where id = v_order.slot_id for update;
+        if not found or not v_slot.active then
+          v_slot_note := 'the delivery slot is no longer offered';
+        elsif v_order.delivery_date < v_today then
+          v_slot_note := 'the delivery date had passed';
+        elsif now() >= ((v_order.delivery_date + v_slot.start_time) at time zone 'Asia/Kolkata') - make_interval(mins => v_slot.cutoff_minutes) then
+          v_slot_note := 'the delivery slot had closed';
+        else
+          select count(*) into v_n from public.orders
+           where slot_id = v_order.slot_id and delivery_date = v_order.delivery_date and status <> 'cancelled' and id <> p_order_id;
+          if v_n >= v_slot.capacity then
+            v_slot_note := 'the delivery slot was full';
+          end if;
+        end if;
+      elsif v_order.delivery_date < v_today then
+        v_slot_note := 'the delivery date had passed';
+      end if;
+
+      if v_slot_note is null then
+        update public.orders
+           set status = 'placed', payment_status = 'paid', paid_at = now(), stock_released = false, cancelled_reason = null
+         where id = p_order_id;
+        insert into public.order_events (order_id, status, note, actor)
+        values (p_order_id, 'placed', 'Payment confirmed after reservation expired; stock re-reserved', 'system');
+      else
+        update public.orders
+           set status = 'placed', payment_status = 'paid', paid_at = now(), stock_released = false, cancelled_reason = null,
+               slot_id = null, delivery_date = greatest(v_order.delivery_date, v_today), slot_label = 'Delivery time confirmed on WhatsApp'
+         where id = p_order_id;
+        insert into public.order_events (order_id, status, note, actor)
+        values (p_order_id, 'placed',
+                format('Payment confirmed after reservation expired; stock re-reserved. %s, so the store will agree a new delivery time with you.', initcap(left(v_slot_note, 1)) || substr(v_slot_note, 2)),
+                'system');
+      end if;
+      return 'paid_late';
+    exception when sqlstate 'P0F01' then
+      -- Nothing above is kept (stock, coupon). Keep the order cancelled; flag the captured payment.
+      get stacked diagnostics v_detail = pg_exception_detail;
+      v_reason := coalesce(nullif(v_detail, ''), 'the order can no longer be fulfilled');
+      update public.orders set payment_status = 'refund_pending', paid_at = now() where id = p_order_id;
+      insert into public.order_events (order_id, status, note, actor)
+      values (p_order_id, 'cancelled', format('Payment received after expiry but %s — refund required', v_reason), 'system');
+      return 'refund_required';
+    end;
+  end if;
+
+  if v_order.status = 'cancelled' then
+    update public.orders set payment_status = 'refund_pending', paid_at = now() where id = p_order_id;
+    insert into public.order_events (order_id, status, note, actor)
+    values (p_order_id, 'cancelled', 'Payment received for a cancelled order — refund required', 'system');
+    return 'refund_required';
+  end if;
+
+  update public.orders set payment_status = 'paid', paid_at = now() where id = p_order_id;
+  return 'paid';
+end $$;
+revoke all on function public.mark_order_paid(uuid, text, text, text, integer, text) from public, anon, authenticated;
+
+-- Rollback (by hand): re-run the mark_order_paid definition from
+--   supabase/migrations/20261027000002_paid_after_slot_and_failed_delivery.sql
+
+-- ===== supabase/migrations/20261105000004_admin_request_log_payload_hash.sql =====
+-- FB-38 (5 Nov 2026): an admin save's retry id (admin_request_log) also records a hash of what was saved.
+-- Same id + same hash → a browser retry, skipped as before. Same id + DIFFERENT hash → the app answers 409
+-- ("This save conflicts with an earlier one, reload") instead of silently dropping the second save.
+-- Additive and idempotent: one nullable column. Rows written before this (null hash) are treated as a retry.
+alter table public.admin_request_log add column if not exists payload_hash text;
+
+-- Rollback:
+--   alter table public.admin_request_log drop column if exists payload_hash;
+
 -- ===== record the migrations above as applied (for apps/web/scripts/migrate.mjs) =====
 create table if not exists public._fb_migrations (name text primary key, applied_at timestamptz not null default now());
 alter table public._fb_migrations enable row level security;
@@ -2950,5 +3379,10 @@ insert into public._fb_migrations (name) values
   ('20261031000001_release_lock_order_and_order_numbers.sql'),
   ('20261031000002_order_adjustments.sql'),
   ('20261103000001_admin_request_log.sql'),
-  ('20261105000001_admin_audit_log_and_stock_ledger.sql')
+  ('20261104000001_stock_movements_admin_audit.sql'),
+  ('20261104000002_utr_hold_fk_indexes_column_grants.sql'),
+  ('20261105000001_admin_audit_log_and_stock_ledger.sql'),
+  ('20261105000002_stock_ledger_order_and_grants.sql'),
+  ('20261105000003_mark_order_paid_transient_errors.sql'),
+  ('20261105000004_admin_request_log_payload_hash.sql')
 on conflict (name) do nothing;

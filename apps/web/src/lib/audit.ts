@@ -35,8 +35,16 @@ export function isAuditedRequest(req: Request) {
  * must not turn a successful save into an error for the user.
  */
 export async function writeAuditLog(req: Request, bodyCopy: Request | null, status: number, ctx: RequestContext) {
-  const actor = ctx.actor;
-  if (!actor) return; // not signed in as staff → the call was refused before it changed anything
+  let actor = ctx.actor;
+  if (!actor) {
+    // Normally set by requireStaff/requireAdmin. Without it (e.g. a signed-in customer refused with 403) the
+    // signed-in account is looked up, so refused attempts are recorded too. Anonymous calls (401) are not,
+    // so the table can't be filled from outside. Loaded lazily: lib/auth imports lib/http.
+    const { getSession } = await import("./auth");
+    const s = await getSession().catch(() => null);
+    if (s) actor = { id: s.userId, email: s.profile.email, role: s.profile.role };
+  }
+  if (!actor) return;
   try {
     let details: unknown = null;
     const type = req.headers.get("content-type") ?? "";

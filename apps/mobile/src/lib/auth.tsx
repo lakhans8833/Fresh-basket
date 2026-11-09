@@ -5,6 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from "react-native";
 import { api, ApiError, setAuthHandlers } from "./api";
 import { secureStorage } from "./storage";
+import { supabaseSessionStore } from "./session-storage";
+import { createCodeExchanger } from "./deep-links";
 
 export type AuthMode = "dev" | "supabase" | "unconfigured";
 
@@ -36,6 +38,8 @@ interface AuthState {
   googleEnabled: boolean;
   /** true when signed in; false when the customer closed the Google window. */
   signInWithGoogle(): Promise<boolean>;
+  /** FB-37(a): a ?code= that reached freshbasket://auth-callback — exchanged once (no-op if already being exchanged). */
+  completeOAuthRedirect(code: string): Promise<void>;
   signOut(): Promise<void>;
   refreshProfile(): Promise<Profile | null>;
   setProfile(p: Profile): void;
@@ -44,7 +48,7 @@ interface AuthState {
 
 const DEV_TOKEN_KEY = "fb.devToken";
 const PROFILE_CACHE_KEY = "fb.profile";
-/** Supabase keeps the session in AsyncStorage under "sb-<project>-auth-token". */
+/** Supabase keeps the session (encrypted, see session-storage.ts) in AsyncStorage under "sb-<project>-auth-token". */
 const isSupabaseSessionKey = (k: string) => /^sb-.+-auth-token$/.test(k);
 async function savedSupabaseSession(): Promise<boolean> {
   const keys = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
@@ -53,7 +57,8 @@ async function savedSupabaseSession(): Promise<boolean> {
 async function removeSupabaseSessions() {
   const keys = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
   const ours = keys.filter(isSupabaseSessionKey);
-  if (ours.length) await AsyncStorage.multiRemove(ours).catch(() => undefined);
+  // Through the session storage, so each one's encryption key in SecureStore goes too.
+  for (const k of ours) await supabaseSessionStore.removeItem(k).catch(() => undefined);
 }
 const AuthContext = createContext<AuthState | null>(null);
 
@@ -78,6 +83,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const supabase = useRef<SupabaseClient | null>(null);
   const modeRef = useRef<AuthMode | null>(null);
   const codesByApp = useRef(false);
+  /** One exchange per OAuth code, whichever path (browser session or auth-callback route) gets it first. */
+  const exchangeCode = useRef(
+    createCodeExchanger(async (code) => {
+      if (!supabase.current) throw new Error("Sign-in is not configured.");
+      const ex = await supabase.current.auth.exchangeCodeForSession(code);
+      if (ex.error) throw new Error(friendlyAuthError(ex.error));
+    }),
+  );
 
   const getToken = useCallback(async (): Promise<string | null> => {
     if (modeRef.current === "dev") return devToken.current;
@@ -164,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const { createClient } = await import("@supabase/supabase-js");
           supabase.current = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
             // PKCE: Google sign-in returns a one-time code to the app, exchanged for a session below.
-            auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: "pkce" },
+            auth: { storage: supabaseSessionStore, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: "pkce" },
           });
           // Which sign-in methods are on (public Supabase settings): show "Continue with Google" only when it works.
           fetch(`${cfg.supabaseUrl.replace(/\/+$/, "")}/auth/v1/settings`, { headers: { apikey: cfg.supabaseAnonKey } })
@@ -297,11 +310,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const code = back.searchParams.get("code");
     const err = back.searchParams.get("error_description") ?? back.searchParams.get("error");
     if (!code) throw new Error(err ?? "Google sign-in didn't finish. Please try again.");
-    const ex = await supabase.current.auth.exchangeCodeForSession(code);
-    if (ex.error) throw new Error(friendlyAuthError(ex.error));
+    await exchangeCode.current(code);
     const p = await refreshProfile();
     if (!p) throw new Error("Signed in, but could not load your profile. Please try again.");
     return true;
+  }, [refreshProfile]);
+
+  const completeOAuthRedirect = useCallback(async (code: string) => {
+    if (modeRef.current !== "supabase" || !supabase.current) return;
+    if ((await exchangeCode.current(code)) === "exchanged") await refreshProfile();
   }, [refreshProfile]);
 
   const signOut = useCallback(async () => {
@@ -329,12 +346,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resendSignupCode,
       googleEnabled,
       signInWithGoogle,
+      completeOAuthRedirect,
       signOut,
       refreshProfile,
       setProfile,
       retryConfig: () => setConfigAttempt((n) => n + 1),
     }),
-    [mode, configError, ready, profile, devLogin, signInWithPassword, signUpWithPassword, sendEmailCode, verifyEmailCode, resendSignupCode, googleEnabled, signInWithGoogle, signOut, refreshProfile],
+    [mode, configError, ready, profile, devLogin, signInWithPassword, signUpWithPassword, sendEmailCode, verifyEmailCode, resendSignupCode, googleEnabled, signInWithGoogle, completeOAuthRedirect, signOut, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

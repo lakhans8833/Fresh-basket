@@ -121,7 +121,7 @@ describe("stock ledger", () => {
     const { order } = await placeOrder(CUSTOMER, input());
     await customerCancel(CUSTOMER, order.id);
     const m = await moves(t0);
-    expect(m.map((x) => [x.change, x.reason])).toEqual([["-3", "order placed (website/app)"], ["3", "order cancelled by customer"]]);
+    expect(m.map((x) => [x.change, x.reason])).toEqual([["-3", "order_placed"], ["3", "order_cancelled"]]);
   });
 
   it("an admin stock edit records who did it", async () => {
@@ -132,15 +132,13 @@ describe("stock ledger", () => {
       await adminPatchInventory([{ variantId: vid, stock: cur + 7, stockLoaded: cur }], [], randomUUID());
     });
     const m = await moves(t0);
-    expect(m.at(-1)).toMatchObject({ change: "7", reason: "inventory edited in Admin", actor_id: ADMIN, unit: "packs" });
+    expect(m.at(-1)).toMatchObject({ change: "7", reason: "admin_edit", actor_id: ADMIN, unit: "packs" });
   });
 
   it("customers can't read the ledger or the audit log", async () => {
     const { asUser } = await import("@/lib/db");
-    await asUser(CUSTOMER, async (c) => {
-      expect((await c.query("select * from stock_movements limit 1")).rows).toEqual([]);
-      expect((await c.query("select * from admin_audit_log limit 1")).rows).toEqual([]);
-    });
+    await expect(asUser(CUSTOMER, (c) => c.query("select * from stock_movements limit 1"))).rejects.toMatchObject({ code: "42501" });
+    await expect(asUser(CUSTOMER, (c) => c.query("select * from admin_audit_log limit 1"))).rejects.toMatchObject({ code: "42501" });
   });
 });
 
