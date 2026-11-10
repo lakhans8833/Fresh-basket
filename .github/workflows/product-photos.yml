@@ -20,6 +20,7 @@ jobs:
       - run: |
           git config user.name "photos-bot"
           git config user.email "photos-bot@users.noreply.github.com"
-          git add scripts/product-photos/review apps/web/public/images/products || true
+          for d in scripts/product-photos/review apps/web/public/images/products; do [ -e "$d" ] && git add "$d"; done
+          echo "::notice::files: $(git diff --cached --name-only | wc -l)"
           git commit -m "[photos-bot] product photos" || echo "nothing to commit"
           git push

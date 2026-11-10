@@ -83,7 +83,7 @@ def phase1():
                 print("search failed", slug, q, e, file=sys.stderr)
             time.sleep(0.5)
         cand[slug] = lst
-        print(slug, len(lst))
+        print(f"::notice::{slug}: {len(lst)} candidates")
     tiles = []
     for slug, lst in cand.items():
         for i, x in enumerate(lst):
