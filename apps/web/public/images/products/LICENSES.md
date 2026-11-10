@@ -1,6 +1,6 @@
 # Product photos
 
-All from Wikimedia Commons, licence **CC0 or Public Domain** (free to use, no attribution required).
+All from Wikimedia Commons or the WordPress Photo Directory (via Openverse), licence **CC0 or Public Domain** (free to use, no attribution required).
 Sources kept for the record.
 
 | File | Source | Licence | Author |
