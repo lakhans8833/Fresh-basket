@@ -1,6 +1,6 @@
 # Product photos
 
-All from Wikimedia Commons, licence **CC0 or Public Domain** (free to use, no attribution required).
+All from Wikimedia Commons or the WordPress Photo Directory (via Openverse), licence **CC0 or Public Domain** (free to use, no attribution required).
 Sources kept for the record.
 
 | File | Source | Licence | Author |
@@ -23,3 +23,6 @@ Sources kept for the record.
 | `tinda.webp` | [Tindas 2017 A2.jpg](https://commons.wikimedia.org/wiki/File:Tindas_2017_A2.jpg) | CC0 | Fructibus |
 | `chikoo.webp` | [Sapodilla fruit.jpg](https://commons.wikimedia.org/wiki/File:Sapodilla_fruit.jpg) | Public domain | No machine-readable author provided. R1CH~commonswiki assumed (based on copyright claims). |
 | `strawberry.webp` | [Strawberries in basket 2018 G1.jpg](https://commons.wikimedia.org/wiki/File:Strawberries_in_basket_2018_G1.jpg) | Public domain | George Chernilevsky |
+| `daily-sabzi-combo.webp` | [Fresh Indian vegetables — bottle gourd, bitter gourd, okra, and striped melon — are arranged neatly in a bamboo tray, ca](https://wordpress.org/photos/photo/47868fb656/) | CC0 | Bigul Malayi |
+| `bottle-gourd.webp` | [A top down view of a market stall featuring baskets of long green bottle gourds, okra, ridge gourd, and small pointed go](https://wordpress.org/photos/photo/88169e1c22/) | CC0 | Faisal Ahammad |
+| `sarson-saag.webp` | [Sarsoon Ka Saag Fresh.JPG](https://commons.wikimedia.org/wiki/File:Sarsoon_Ka_Saag_Fresh.JPG) | CC0 | Miansari66 |
