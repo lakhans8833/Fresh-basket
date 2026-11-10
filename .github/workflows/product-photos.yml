@@ -1,0 +1,25 @@
+# Temporary: fetches CC0 / public-domain product photos from Wikimedia Commons (see scripts/product-photos/fetch.py).
+# Runs only on the photos/product-images branch; removed before merging.
+name: product-photos
+on:
+  push:
+    branches: [photos/product-images]
+    paths: ["scripts/product-photos/**", ".github/workflows/product-photos.yml"]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    if: "!contains(github.event.head_commit.message, '[photos-bot]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pillow
+      - run: python scripts/product-photos/fetch.py
+      - run: |
+          git config user.name "photos-bot"
+          git config user.email "photos-bot@users.noreply.github.com"
+          git add scripts/product-photos/review apps/web/public/images/products || true
+          git commit -m "[photos-bot] product photos" || echo "nothing to commit"
+          git push
