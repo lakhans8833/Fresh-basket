@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node scripts/site-images.mjs && next dev",
     "build": "node scripts/mongo-setup.mjs && node scripts/site-images.mjs && next build",
-    "start": "next start",
+    "start": "next start -p 3001",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
