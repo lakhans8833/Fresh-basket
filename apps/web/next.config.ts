@@ -40,6 +40,10 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   images: {
+    // Serve photos as-is: the Vercel Hobby image-optimisation quota ran out (402
+    // OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED), which made every product photo fall back to "Photo soon".
+    // Product photos are already small webp/jpg files, so skipping the optimiser costs little.
+    unoptimized: true,
     // Photos not yet copied out of Supabase Storage (see scripts/import-from-supabase.mjs --copy-images).
     remotePatterns: [{ protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" }],
   },
