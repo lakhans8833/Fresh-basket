@@ -71,7 +71,6 @@ src/theme/               colour tokens, fonts, spacing
   * `dev` → "Development login": an email (or the *Sample customer* button) calls
     `POST /api/auth/dev-login`. The token is kept in `expo-secure-store` (AsyncStorage on web).
   * `accounts` → the store's own accounts (MongoDB Atlas, through the website API): email + password, or an emailed code when the store has SMTP. The session token is kept in the Keychain / Keystore and sent as `Authorization: Bearer`.
-    `session.access_token` is sent as the Bearer token.
 * **Idempotency.** Each order attempt sends a fresh `idempotencyKey`. The key stays the same
   for retries of the same request and is regenerated whenever the order contents change.
 * **Deep links.** The app scheme is `freshbasket`. `freshbasket://orders/<id>` opens the order screen.
