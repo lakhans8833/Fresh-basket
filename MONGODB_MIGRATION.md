@@ -47,11 +47,21 @@ it is used with this backend.
    cd apps/web
    SUPABASE_DB_URL="postgresql://postgres.xxxx:DB_PASSWORD@aws-0-xx.pooler.supabase.com:5432/postgres" \
    MONGODB_URI="mongodb+srv://USER:PASSWORD@cluster0.xxxxx.mongodb.net/freshbasket" \
-   node scripts/import-from-supabase.mjs --yes --copy-images
+   node scripts/import-from-supabase.mjs --copy-images
    ```
 
    It empties the shop collections in MongoDB, copies every table and login, moves photos from
    Supabase Storage into MongoDB, and prints a count check (`✓` per table).
+
+   **Without Supabase credentials**, copy the public catalogue (categories, products, packs, prices,
+   stock, photos, settings, delivery areas and slots) from the running website instead:
+
+   ```bash
+   SOURCE_URL=https://fresh-basket-veg.vercel.app AREA_PINCODES=121001,121003,121004,121005,121006 \
+   MONGODB_URI="mongodb+srv://..." node scripts/import-catalogue-from-site.mjs
+   ```
+
+   Both scripts can be run again safely (upserts by original id; nothing is deleted or duplicated).
 
 5. **Build and restart**:
 

@@ -4,14 +4,14 @@
  *
  *   SUPABASE_DB_URL="postgresql://postgres.xxxx:PASSWORD@aws-0-....pooler.supabase.com:5432/postgres" \
  *   MONGODB_URI="mongodb+srv://USER:PASSWORD@cluster0.xxxx.mongodb.net/freshbasket" \
- *   node apps/web/scripts/import-from-supabase.mjs --yes [--copy-images]
+ *   node apps/web/scripts/import-from-supabase.mjs [--copy-images]
  *
  * - Every table becomes a collection with the same field names; uuid ids are kept, so links to orders,
  *   products and accounts keep working.
  * - Logins (Supabase auth.users) are copied with their password hashes (bcrypt): customers and staff
  *   sign in with the same email and password as before. Sessions are not copied (everyone signs in again).
- * - The MongoDB collections listed below are EMPTIED first (that's why --yes is required). Run it again
- *   to repeat the copy (e.g. right before switching the live site over).
+ * - Safe to run more than once (e.g. again right before switching the live site over): every record is
+ *   upserted by its original id, so nothing is duplicated and nothing in MongoDB is deleted.
  * - --copy-images also copies photos stored in Supabase Storage into MongoDB and updates their URLs.
  *
  * Reads only from Supabase; never changes anything there.
@@ -19,7 +19,7 @@
 import pg from "pg";
 import { MongoClient, ObjectId, GridFSBucket } from "mongodb";
 import { Readable } from "node:stream";
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { ensureIndexes } from "./mongo-indexes.mjs";
 
 const args = new Set(process.argv.slice(2));
@@ -27,7 +27,6 @@ const PG_URL = process.env.SUPABASE_DB_URL || process.env.POSTGRES_URL_NON_POOLI
 const MONGO_URL = process.env.MONGODB_URI || process.env.MONGO_URL;
 if (!PG_URL || !/^postgres/.test(PG_URL)) die("Set SUPABASE_DB_URL to the Supabase connection string (Supabase → Project Settings → Database).");
 if (!MONGO_URL) die("Set MONGODB_URI to the MongoDB connection string.");
-if (!args.has("--yes")) die("This EMPTIES the shop collections in MongoDB and copies everything from Supabase. Run again with --yes to continue.");
 
 function die(msg) {
   console.error(`[import] ${msg}`);
@@ -57,6 +56,16 @@ async function rows(sql) {
   }
 }
 
+/** Upsert documents by _id (a re-run updates instead of duplicating). */
+async function upsertAll(db, name, docs) {
+  for (let i = 0; i < docs.length; i += 500) {
+    const ops = docs.slice(i, i + 500).map((d) => ({ replaceOne: { filter: { _id: d._id }, replacement: d, upsert: true } }));
+    if (ops.length) await db.collection(name).bulkWrite(ops, { ordered: false });
+  }
+}
+/** Same Postgres serial id → same ObjectId on every run. */
+const stableId = (table, id) => new ObjectId(createHash("sha256").update(`${table}:${id}`).digest("hex").slice(0, 24));
+
 const uuidTables = [
   "profiles", "categories", "products", "product_images", "product_variants", "addresses", "delivery_areas", "delivery_slots",
   "coupons", "order_items", "coupon_redemptions", "payments", "support_messages", "promo_banners", "product_reviews",
@@ -70,9 +79,6 @@ async function main() {
   const db = mongo.db(dbName);
   console.log(`[import] Supabase → MongoDB database "${dbName}"`);
   await ensureIndexes(db);
-
-  const all = ["users", "auth_codes", "store_settings", "orders", "newsletter_subscribers", "rate_limits", "deleted_account_identities", "counters", "locks", ...uuidTables, ...serialTables];
-  for (const name of all) await db.collection(name).deleteMany({});
 
   // Logins (with their bcrypt password hashes).
   const users = await rows(`select id, lower(email) as email, encrypted_password, email_confirmed_at, banned_until, created_at, updated_at, last_sign_in_at
@@ -90,7 +96,9 @@ async function main() {
         last_sign_in_at: u.last_sign_in_at,
       });
     }
-    await db.collection("users").insertMany(docs);
+    // A login already in MongoDB keeps its session version (signed-in devices stay signed in).
+    const have = new Map((await db.collection("users").find({ _id: { $in: docs.map((d) => d._id) } }, { projection: { session_version: 1 } }).toArray()).map((u) => [u._id, u.session_version]));
+    await upsertAll(db, "users", docs.map((d) => ({ ...d, session_version: have.get(d._id) ?? 1 })));
   }
   console.log(`[import] users: ${users?.length ?? 0}`);
 
@@ -100,24 +108,24 @@ async function main() {
       console.log(`[import] ${t}: (not in this database)`);
       continue;
     }
-    if (list.length) await db.collection(t).insertMany(list.map(({ id, ...r }) => ({ _id: id, ...r })), { ordered: false });
+    await upsertAll(db, t, list.map(({ id, ...r }) => ({ _id: id, ...r })));
     console.log(`[import] ${t}: ${list.length}`);
   }
 
   // Orders: owner_key backs the unique (owner, idempotency key) rule.
   const orders = (await rows("select * from public.orders")) ?? [];
-  if (orders.length) await db.collection("orders").insertMany(orders.map(({ id, ...r }) => ({ _id: id, ...r, owner_key: r.user_id ?? "guest" })));
+  await upsertAll(db, "orders", orders.map(({ id, ...r }) => ({ _id: id, ...r, owner_key: r.user_id ?? "guest" })));
   console.log(`[import] orders: ${orders.length}`);
 
   // The order-number counter continues where Supabase's sequence was.
   const seq = await rows("select last_value from public.order_number_seq");
   const maxFromOrders = Math.max(0, ...orders.map((o) => Number(/-(\d+)$/.exec(o.order_number)?.[1] ?? 0)));
-  await db.collection("counters").updateOne({ _id: "order_number" }, { $set: { seq: Math.max(Number(seq?.[0]?.last_value ?? 0), maxFromOrders) } }, { upsert: true });
+  await db.collection("counters").updateOne({ _id: "order_number" }, { $max: { seq: Math.max(Number(seq?.[0]?.last_value ?? 0), maxFromOrders) } }, { upsert: true });
 
   for (const t of serialTables) {
     const list = await rows(`select * from public.${t} order by 1`);
     if (!list) continue;
-    if (list.length) await db.collection(t).insertMany(list.map(({ id: _old, ...r }) => (void _old, { _id: new ObjectId(), ...r })));
+    await upsertAll(db, t, list.map(({ id, ...r }) => ({ _id: stableId(t, id), ...r })));
     console.log(`[import] ${t}: ${list.length}`);
   }
 
@@ -125,17 +133,18 @@ async function main() {
   if (settings) {
     const { id, ...rest } = settings;
     void id;
-    await db.collection("store_settings").insertOne({ _id: "store", ...rest });
+    await db.collection("store_settings").replaceOne({ _id: "store" }, rest, { upsert: true });
   }
   const news = (await rows("select * from public.newsletter_subscribers")) ?? [];
   if (news.length) {
     const seen = new Set();
-    await db.collection("newsletter_subscribers").insertMany(
-      news.filter((n) => !seen.has(n.email.toLowerCase()) && seen.add(n.email.toLowerCase())).map(({ id, ...r }) => ({ _id: id, ...r, email_lower: r.email.toLowerCase() })),
-    );
+    const list = news.filter((n) => !seen.has(n.email.toLowerCase()) && seen.add(n.email.toLowerCase()));
+    for (const { id, ...r } of list) {
+      await db.collection("newsletter_subscribers").updateOne({ email_lower: r.email.toLowerCase() }, { $set: { ...r, email_lower: r.email.toLowerCase() }, $setOnInsert: { _id: id } }, { upsert: true });
+    }
   }
   const deleted = (await rows("select * from public.deleted_account_identities")) ?? [];
-  if (deleted.length) await db.collection("deleted_account_identities").insertMany(deleted.map(({ identity, ...r }) => ({ _id: identity, ...r })));
+  await upsertAll(db, "deleted_account_identities", deleted.map(({ identity, ...r }) => ({ _id: identity, ...r })));
 
   if (args.has("--copy-images")) await copyImages(db);
 
@@ -163,8 +172,11 @@ async function copyImages(db) {
       const type = res.headers.get("content-type") || "image/jpeg";
       const buf = Buffer.from(await res.arrayBuffer());
       const ext = (url.split("?")[0].match(/\.(jpe?g|png|webp|gif|svg)$/i)?.[1] ?? "jpg").toLowerCase();
-      const name = `imported/${randomUUID()}.${ext}`;
-      await new Promise((resolve, reject) => Readable.from(buf).pipe(bucket.openUploadStream(name, { metadata: { contentType: type } })).on("finish", resolve).on("error", reject));
+      // Same source URL → same file name, so a re-run reuses the copy instead of storing it again.
+      const name = `imported/${createHash("sha256").update(url).digest("hex").slice(0, 32)}.${ext}`;
+      if (!(await bucket.find({ filename: name }).limit(1).toArray()).length) {
+        await new Promise((resolve, reject) => Readable.from(buf).pipe(bucket.openUploadStream(name, { metadata: { contentType: type } })).on("finish", resolve).on("error", reject));
+      }
       const local = `/api/files/${name}`;
       moved.set(url, local);
       return local;
