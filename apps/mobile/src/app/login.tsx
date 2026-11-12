@@ -31,7 +31,9 @@ export default function Login() {
   const [name, setName] = useState("");
   const [tab, setTab] = useState<"signin" | "signup">("signin");
   /** "code" = passwordless email code (default, like the website); "password" = email + password. */
-  const [method, setMethod] = useState<"code" | "password">("code");
+  const [chosenMethod, setMethod] = useState<"code" | "password">("code");
+  // Without email set up on the store, codes can't be sent: password sign-in / sign-up only.
+  const method = auth.emailCodes ? chosenMethod : "password";
   /** Step after an email was sent: enter the code ("email" sign-in or "signup" confirmation). */
   const [codeFor, setCodeFor] = useState<"email" | "signup" | null>(null);
   const [code, setCode] = useState("");
@@ -72,7 +74,7 @@ export default function Login() {
       done();
     });
 
-  const supabaseSubmit = () =>
+  const passwordSubmit = () =>
     run(async () => {
       if (!/^\S+@\S+\.\S+$/.test(email.trim())) throw new Error("Enter a valid email address");
       if (password.length < (tab === "signup" ? 8 : 6)) throw new Error(tab === "signup" ? "Choose a password of at least 8 characters" : "Password must be at least 6 characters");
@@ -135,7 +137,7 @@ export default function Login() {
         </View>
 
         <Text style={[type.display, { marginTop: 28 }]} accessibilityRole="header">
-          {codeFor ? "Check your email" : tab === "signup" && method === "password" && auth.mode === "supabase" ? "Create your account" : "Welcome back"}
+          {codeFor ? "Check your email" : tab === "signup" && method === "password" && auth.mode === "accounts" ? "Create your account" : "Welcome back"}
         </Text>
         <Text style={[type.body, { marginTop: 6, marginBottom: 22 }]}>
           Sign in to place orders, save addresses and track deliveries.
@@ -177,7 +179,7 @@ export default function Login() {
             />
             <Text style={[type.small, { textAlign: "center", marginTop: 6 }]}>{SAMPLE_CUSTOMER}</Text>
           </View>
-        ) : auth.mode === "supabase" ? (
+        ) : auth.mode === "accounts" ? (
           codeFor ? (
             <View>
               <TextField
@@ -205,14 +207,16 @@ export default function Login() {
                   <Text style={styles.or}>or use your email</Text>
                 </>
               ) : null}
-              <View style={styles.tabs} accessibilityRole="tablist">
-                <View style={{ flex: 1 }}>
-                  <Chip label="Email code" selected={method === "code"} onPress={() => setMethod("code")} />
+              {auth.emailCodes ? (
+                <View style={styles.tabs} accessibilityRole="tablist">
+                  <View style={{ flex: 1 }}>
+                    <Chip label="Email code" selected={method === "code"} onPress={() => setMethod("code")} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Chip label="Password" selected={method === "password"} onPress={() => setMethod("password")} />
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Chip label="Password" selected={method === "password"} onPress={() => setMethod("password")} />
-                </View>
-              </View>
+              ) : null}
               {method === "code" ? (
                 <>
                   <TextField
@@ -259,7 +263,7 @@ export default function Login() {
                     autoComplete={tab === "signin" ? "current-password" : "new-password"}
                     textContentType={tab === "signin" ? "password" : "newPassword"}
                     hint={tab === "signup" ? "At least 8 characters" : undefined}
-                    onSubmitEditing={supabaseSubmit}
+                    onSubmitEditing={passwordSubmit}
                     returnKeyType="go"
                   />
                   <Button
@@ -268,7 +272,7 @@ export default function Login() {
                     size="lg"
                     fullWidth
                     loading={busy}
-                    onPress={supabaseSubmit}
+                    onPress={passwordSubmit}
                   />
                 </>
               )}
