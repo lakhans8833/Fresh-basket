@@ -5,9 +5,7 @@ import { emailCodesBySmtp, env } from "@/lib/env";
 export const GET = route(async () =>
   json({
     mode: env.auth.mode,
-    supabaseUrl: env.auth.mode === "supabase" ? env.auth.supabaseUrl : null,
-    supabaseAnonKey: env.auth.mode === "supabase" ? env.auth.supabaseAnonKey : null,
-    /** "app": sign-in / sign-up codes are emailed by this server (POST /api/auth/email); "supabase": by Supabase. */
-    emailCodes: emailCodesBySmtp() ? "app" : "supabase",
+    /** "app": sign-in / sign-up codes are emailed by this server (POST /api/auth/email); "none": email isn't set up (password sign-in only). */
+    emailCodes: emailCodesBySmtp() ? "app" : "none",
   }),
 );

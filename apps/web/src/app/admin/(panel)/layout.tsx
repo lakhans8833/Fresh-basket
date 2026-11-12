@@ -49,7 +49,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const devNotes = [
     env.auth.mode === "dev" && "development login",
     env.payments.online === "mock" && "test payments (no real money)",
-    env.storage.mode === "local" && "uploads stored on this machine",
   ].filter((x): x is string => Boolean(x));
 
   return (

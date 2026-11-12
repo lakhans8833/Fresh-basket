@@ -1,6 +1,7 @@
 import "server-only";
 import type { AdminBannerInput, PromoBanner } from "@freshbasket/shared";
-import { query, queryOne } from "./db";
+import { col, newId } from "./db";
+import type { PromoBannerDoc } from "./schema";
 import { notFound } from "./http";
 
 type Row = {
@@ -14,49 +15,52 @@ const toBanner = (r: Row): PromoBanner => ({
   placement: r.placement ?? "strip", badge: r.badge ?? null, ctaLabel: r.cta_label ?? null,
 });
 
+const liveNow = (now = new Date()) => ({
+  active: true,
+  $and: [{ $or: [{ starts_at: null }, { starts_at: { $lte: now } }] }, { $or: [{ ends_at: null }, { ends_at: { $gt: now } }] }],
+});
+const toRow = (d: PromoBannerDoc): Row => ({ ...d, id: d._id, theme: d.theme as PromoBanner["theme"], placement: d.placement as Row["placement"] });
+
 /** Banners customers should see right now (active and inside their optional date window). */
 export async function listActiveBanners(limit = 8, placement: "strip" | "hero" = "strip"): Promise<PromoBanner[]> {
-  const rows = await query<Row>(
-    `select * from promo_banners
-      where active and placement = $2 and (starts_at is null or starts_at <= now()) and (ends_at is null or ends_at > now())
-      order by sort_order, created_at limit $1`,
-    [limit, placement],
-  );
-  return rows.map(toBanner);
+  const rows = await (await col("promo_banners")).find({ ...liveNow(), placement }).sort({ sort_order: 1, created_at: 1 }).limit(limit).toArray();
+  return rows.map(toRow).map(toBanner);
 }
 
 export type AdminBanner = PromoBanner & { active: boolean; sortOrder: number; startsAt: string | null; endsAt: string | null; live: boolean };
 
 export async function adminListBanners(): Promise<AdminBanner[]> {
-  const rows = await query<Row & { live: boolean }>(
-    `select *, (active and (starts_at is null or starts_at <= now()) and (ends_at is null or ends_at > now())) as live
-       from promo_banners order by sort_order, created_at`,
-  );
-  return rows.map((r) => ({
-    ...toBanner(r), active: r.active, sortOrder: r.sort_order, live: r.live,
-    startsAt: r.starts_at ? r.starts_at.toISOString() : null, endsAt: r.ends_at ? r.ends_at.toISOString() : null,
-  }));
+  const now = new Date();
+  const rows = await (await col("promo_banners")).find({}).sort({ sort_order: 1, created_at: 1 }).toArray();
+  return rows.map((d) => {
+    const r = toRow(d);
+    const live = r.active && (!r.starts_at || r.starts_at <= now) && (!r.ends_at || r.ends_at > now);
+    return {
+      ...toBanner(r), active: r.active, sortOrder: r.sort_order, live,
+      startsAt: r.starts_at ? r.starts_at.toISOString() : null, endsAt: r.ends_at ? r.ends_at.toISOString() : null,
+    };
+  });
 }
 
 export async function adminSaveBanner(id: string | null, b: AdminBannerInput) {
-  const p = [b.title, b.subtitle ?? null, b.imageUrl ?? null, b.linkUrl, b.theme, b.active, b.sortOrder, b.startsAt ?? null, b.endsAt ?? null,
-    b.placement ?? "strip", b.badge?.trim() || null, b.ctaLabel?.trim() || null];
-  const r = id
-    ? await queryOne<{ id: string }>(
-        `update promo_banners set title=$1, subtitle=$2, image_url=$3, link_url=$4, theme=$5, active=$6, sort_order=$7,
-                starts_at=$8, ends_at=$9, placement=$10, badge=$11, cta_label=$12, updated_at=now() where id=$13 returning id`,
-        [...p, id],
-      )
-    : await queryOne<{ id: string }>(
-        `insert into promo_banners (title, subtitle, image_url, link_url, theme, active, sort_order, starts_at, ends_at, placement, badge, cta_label)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
-        p,
-      );
-  if (!r) throw notFound("Banner not found.");
-  return { id: r.id };
+  const now = new Date();
+  const fields = {
+    title: b.title, subtitle: b.subtitle ?? null, image_url: b.imageUrl ?? null, link_url: b.linkUrl, theme: b.theme, active: b.active,
+    sort_order: b.sortOrder, starts_at: b.startsAt ? new Date(b.startsAt) : null, ends_at: b.endsAt ? new Date(b.endsAt) : null,
+    placement: b.placement ?? "strip", badge: b.badge?.trim() || null, cta_label: b.ctaLabel?.trim() || null, updated_at: now,
+  };
+  const banners = await col("promo_banners");
+  if (id) {
+    const r = await banners.updateOne({ _id: id }, { $set: fields });
+    if (!r.matchedCount) throw notFound("Banner not found.");
+    return { id };
+  }
+  const newBanner = newId();
+  await banners.insertOne({ _id: newBanner, ...fields, created_at: now });
+  return { id: newBanner };
 }
 
 export async function adminDeleteBanner(id: string) {
-  const r = await queryOne<{ id: string }>("delete from promo_banners where id = $1 returning id", [id]);
-  if (!r) throw notFound("Banner not found.");
+  const r = await (await col("promo_banners")).deleteOne({ _id: id });
+  if (!r.deletedCount) throw notFound("Banner not found.");
 }

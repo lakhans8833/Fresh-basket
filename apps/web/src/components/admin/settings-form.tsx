@@ -16,8 +16,8 @@ import { inputToPaise, paiseToInput } from "./money";
 import { Card, CardHeader, LoadError, LoadingRows, MoneyInput, PageHeader, Toggle } from "./ui";
 
 interface Services {
-  auth: "supabase" | "dev" | "unconfigured";
-  storage: "supabase" | "local" | "none";
+  auth: "accounts" | "dev" | "unconfigured";
+  storage: "gridfs" | "none";
   payments: "razorpay" | "mock" | null;
   razorpayKeyIdSet: boolean;
   webhookSecretSet: boolean;
@@ -367,11 +367,11 @@ function ServicesPanel({ s }: { s: Services }) {
     <Card aria-labelledby="services-h" className="xl:sticky xl:top-6">
       <CardHeader id="services-h" title="Services" description="Read-only. These are set with server environment variables, not here." />
       <ul className="divide-y divide-line">
-        <ServiceRow ok={s.auth === "supabase"} test={s.auth === "dev"} title="Sign-in" status={s.auth === "supabase" ? "Live — Supabase Auth" : s.auth === "dev" ? "Development login (not for real customers)" : "Not configured — nobody can sign in"}>
-          Real customer sign-in needs <Env>NEXT_PUBLIC_SUPABASE_URL</Env> and <Env>NEXT_PUBLIC_SUPABASE_ANON_KEY</Env> from your Supabase project.
+        <ServiceRow ok={s.auth === "accounts"} test={s.auth === "dev"} title="Sign-in" status={s.auth === "accounts" ? "Live — accounts in MongoDB" : s.auth === "dev" ? "Development login (not for real customers)" : "Not configured — nobody can sign in"}>
+          Customer sign-in needs <Env>MONGODB_URI</Env>. Email codes and password-reset emails also need <Env>SMTP_HOST</Env>, <Env>SMTP_USER</Env> and <Env>SMTP_PASS</Env>.
         </ServiceRow>
-        <ServiceRow ok={s.storage === "supabase"} test={s.storage === "local"} title="Photo storage" status={s.storage === "supabase" ? "Live — Supabase Storage" : s.storage === "local" ? "Saved on this machine (development only)" : "Not configured — uploads are disabled"}>
-          Uploads go to Supabase Storage when <Env>SUPABASE_SERVICE_ROLE_KEY</Env> is set as well (keep it secret — server only).
+        <ServiceRow ok={s.storage === "gridfs"} title="Photo storage" status={s.storage === "gridfs" ? "Live — stored in MongoDB" : "Not configured — uploads are disabled"}>
+          Uploaded photos are saved in the MongoDB database (GridFS) and served from <Env>/api/files</Env>.
         </ServiceRow>
         <ServiceRow ok={s.payments === "razorpay"} test={s.payments === "mock"} title="Online payments" status={s.payments === "razorpay" ? "Live — Razorpay" : s.payments === "mock" ? "Test payments — no real money moves" : "Off — cash on delivery only"}>
           Razorpay goes live only when <Env>RAZORPAY_KEY_ID</Env>, <Env>RAZORPAY_KEY_SECRET</Env> and <Env>RAZORPAY_WEBHOOK_SECRET</Env> are all set.

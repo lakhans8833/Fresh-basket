@@ -4,19 +4,9 @@ import { useEffect, useState } from "react";
 import { getBrowserSupabase } from "@/lib/client/supabase";
 import { Button } from "../ui/button";
 
-let enabledCache: Promise<boolean> | null = null;
-/** Is Google sign-in switched on in Supabase? (public Auth settings; no secrets involved) */
+/** Google sign-in isn't offered since accounts moved to MongoDB (email code / password instead). */
 function googleEnabled(): Promise<boolean> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return Promise.resolve(false);
-  return (enabledCache ??= fetch(`${url.replace(/\/+$/, "")}/auth/v1/settings`, { headers: { apikey: key } })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((s: { external?: Record<string, boolean> } | null) => Boolean(s?.external?.google))
-    .catch(() => {
-      enabledCache = null;
-      return false;
-    }));
+  return Promise.resolve(false);
 }
 
 /** Google's "G" mark, as its sign-in button guidelines ask for. */

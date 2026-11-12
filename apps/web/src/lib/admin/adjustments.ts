@@ -1,6 +1,7 @@
 import "server-only";
 import { formatINR, type AdminAdjustmentInput } from "@freshbasket/shared";
-import { labelStockChange, queryOne, tx } from "../db";
+import { col, labelStockChange, lockDoc, newId, tx } from "../db";
+import { addOrderEvent, takeStock } from "../stock";
 import { conflict, notFound } from "../http";
 import { adminGetOrder } from "./orders";
 
@@ -14,14 +15,11 @@ import { adminGetOrder } from "./orders";
  * Who may do what is decided by the route (refunds: admin only).
  */
 export async function adminAddAdjustment(orderId: string, input: AdminAdjustmentInput, actorId: string) {
-  await tx(async (c) => {
-    await labelStockChange(c, "order_adjustment", { orderId, actorId });
-    const o = (
-      await c.query<{ status: string; payment_status: string; total: number; subtotal: number; discount: number }>(
-        "select status, payment_status, total, subtotal, discount from orders where id = $1 for update",
-        [orderId],
-      )
-    ).rows[0];
+  await tx(async (t) => {
+    const so = { session: t.session };
+    labelStockChange(t, "order_adjustment", { orderId, actorId });
+    await lockDoc(t, "orders", orderId);
+    const o = await (await col("orders")).findOne({ _id: orderId }, so);
     if (!o) throw notFound();
     if (o.status !== "delivered") throw conflict("Refunds and replacements are recorded once the order is delivered. Before that, cancel or edit the order instead.");
     if (input.kind === "refund" && !["paid", "cod_collected"].includes(o.payment_status)) {
@@ -32,19 +30,11 @@ export async function adminAddAdjustment(orderId: string, input: AdminAdjustment
       );
     }
 
-    const lines = (
-      await c.query<{ id: string; product_name: string; variant_label: string; unit_price: number; quantity: number; variant_id: string | null }>(
-        "select id, product_name, variant_label, unit_price, quantity, variant_id from order_items where order_id = $1",
-        [orderId],
-      )
-    ).rows;
-    const byId = new Map(lines.map((l) => [l.id, l]));
-    const previous = (
-      await c.query<{ kind: string; amount: number; items: { itemId: string; quantity: number }[] }>(
-        "select kind, amount, items from order_adjustments where order_id = $1",
-        [orderId],
-      )
-    ).rows;
+    const lines = await (await col("order_items")).find({ order_id: orderId }, so).toArray();
+    const byId = new Map(lines.map((l) => [l._id, l]));
+    const previous = (await (await col("order_adjustments")).find({ order_id: orderId }, so).toArray()).map((p) => ({
+      kind: p.kind, amount: p.amount, items: (Array.isArray(p.items) ? p.items : []) as { itemId: string; quantity: number }[],
+    }));
     const claimed = new Map<string, number>();
     for (const p of previous) for (const it of p.items) claimed.set(it.itemId, (claimed.get(it.itemId) ?? 0) + it.quantity);
 
@@ -86,54 +76,47 @@ export async function adminAddAdjustment(orderId: string, input: AdminAdjustment
       const take = snapshot
         .map((s) => ({ ...s, variantId: byId.get(s.itemId)!.variant_id }))
         .sort((a, b) => String(a.variantId).localeCompare(String(b.variantId)));
-      if (take.some((t) => !t.variantId)) throw conflict("A pack in this order no longer exists in the catalogue — record a refund instead.");
-      await c.query(
-        `select p.id from products p where p.id in (select product_id from product_variants where id = any($1::uuid[])) order by p.id for update`,
-        [take.map((t) => t.variantId)],
-      );
-      for (const t of take) {
-        const ok = (await c.query<{ ok: boolean }>("select take_stock($1, $2, false, $3) as ok", [t.variantId, t.quantity, t.label])).rows[0]?.ok;
-        if (!ok) throw conflict(`Not enough ${t.name} (${t.label}) in stock for a replacement. Restock it in Inventory first, or record a refund.`);
+      if (take.some((x) => !x.variantId)) throw conflict("A pack in this order no longer exists in the catalogue — record a refund instead.");
+      for (const x of take) {
+        const ok = await takeStock(t, x.variantId!, x.quantity, false, x.label);
+        if (!ok) throw conflict(`Not enough ${x.name} (${x.label}) in stock for a replacement. Restock it in Inventory first, or record a refund.`);
       }
     }
 
-    await c.query(
-      `insert into order_adjustments (order_id, kind, items, amount, reason, created_by) values ($1, $2, $3, $4, $5, $6)`,
-      [orderId, input.kind, JSON.stringify(snapshot), input.kind === "refund" ? input.amount : 0, input.reason, `admin:${actorId}`],
+    await (await col("order_adjustments")).insertOne(
+      {
+        _id: newId(), order_id: orderId, kind: input.kind, items: snapshot, amount: input.kind === "refund" ? input.amount : 0, reason: input.reason,
+        status: "pending", created_by: `admin:${actorId}`, created_at: new Date(), done_by: null, done_at: null,
+      },
+      so,
     );
     const what = snapshot.map((s) => `${s.quantity} × ${s.name} (${s.label})`).join(", ");
-    await c.query("insert into order_events (order_id, status, note, actor) values ($1, 'delivered', $2, $3)", [
-      orderId,
+    await addOrderEvent(
+      t, orderId, "delivered",
       input.kind === "refund" ? `Refund of ${formatINR(input.amount)} for ${what}: ${input.reason}` : `Replacement for ${what}: ${input.reason}`,
       `admin:${actorId}`,
-    ]);
+    );
   });
   return adminGetOrder(orderId);
 }
 
 /** Refund sent / replacement delivered. */
 export async function adminCompleteAdjustment(orderId: string, adjustmentId: string, actorId: string) {
-  await tx(async (c) => {
-    await labelStockChange(c, "order_adjustment", { orderId, actorId });
-    const a = (
-      await c.query<{ kind: string; amount: number; status: string }>(
-        "select kind, amount, status from order_adjustments where id = $1 and order_id = $2 for update",
-        [adjustmentId, orderId],
-      )
-    ).rows[0];
+  await tx(async (t) => {
+    const so = { session: t.session };
+    labelStockChange(t, "order_adjustment", { orderId, actorId });
+    const adj = await col("order_adjustments");
+    await lockDoc(t, "order_adjustments", adjustmentId);
+    const a = await adj.findOne({ _id: adjustmentId, order_id: orderId }, so);
     if (!a) throw notFound();
     if (a.status === "done") return; // already done: nothing to change
-    await c.query("update order_adjustments set status = 'done', done_by = $2, done_at = now() where id = $1", [adjustmentId, `admin:${actorId}`]);
-    await c.query("insert into order_events (order_id, status, note, actor) values ($1, 'delivered', $2, $3)", [
-      orderId,
-      a.kind === "refund" ? `Refund of ${formatINR(a.amount)} sent` : "Replacement delivered",
-      `admin:${actorId}`,
-    ]);
+    await adj.updateOne({ _id: adjustmentId }, { $set: { status: "done", done_by: `admin:${actorId}`, done_at: new Date() } }, so);
+    await addOrderEvent(t, orderId, "delivered", a.kind === "refund" ? `Refund of ${formatINR(a.amount)} sent` : "Replacement delivered", `admin:${actorId}`);
   });
   return adminGetOrder(orderId);
 }
 
 export async function adjustmentKind(orderId: string, adjustmentId: string): Promise<string | null> {
-  const r = await queryOne<{ kind: string }>("select kind from order_adjustments where id = $1 and order_id = $2", [adjustmentId, orderId]);
+  const r = await (await col("order_adjustments")).findOne({ _id: adjustmentId, order_id: orderId }, { projection: { kind: 1 } });
   return r?.kind ?? null;
 }

@@ -1,11 +1,12 @@
-import { execFileSync } from "node:child_process";
-import path from "node:path";
+import { MongoClient } from "mongodb";
+import { ensureIndexes } from "../scripts/mongo-indexes.mjs";
 
-/** Recreate a throwaway database from the real migrations + seed before the run. */
-export default function setup() {
-  const url = process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/freshbasket_test";
-  execFileSync("bash", [path.resolve(__dirname, "../../../scripts/local-db.sh"), "--reset"], {
-    env: { ...process.env, DATABASE_URL: url },
-    stdio: "pipe",
-  });
+/** Start every run with an empty test database (collections + indexes created). */
+export default async function setup() {
+  const url = process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017/freshbasket_test?directConnection=true";
+  const client = await MongoClient.connect(url);
+  const db = client.db();
+  await db.dropDatabase();
+  await ensureIndexes(db);
+  await client.close();
 }

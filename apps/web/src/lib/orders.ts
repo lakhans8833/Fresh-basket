@@ -1,11 +1,13 @@
 import "server-only";
 import { MAX_ADDRESSES } from "./account";
 import { createHash } from "node:crypto";
-import type { PoolClient } from "pg";
 import {
   addDays, canCustomerCancel, istDateString, pincodeStateMessage, PREPAID_METHODS, stateMatchesPincode,
   type Order, type OrderAdjustment, type OrderStatus, type PaymentMethod, type PaymentStatus, type PlaceOrderInput, type WhatsAppOrderInput, NO_SLOT_LABEL, MAX_QTY_PER_LINE, formatINR } from "@freshbasket/shared";
-import { asUser, labelStockChange, pool, query, tx } from "./db";
+import { col, isDuplicateKey, labelStockChange, lockKey, newId, tx, type Tx } from "./db";
+import type { AddressDoc, OrderDoc } from "./schema";
+import { addOrderEvent, cancelOrderTx, nextOrderNumber, releaseExpiredReservations, takeStock } from "./stock";
+import { loadVariantRows } from "./quote";
 import { CACHE_TAGS, invalidate } from "./cache";
 import { env } from "./env";
 import { conflict, badRequest, notFound, HttpError } from "./http";
@@ -15,46 +17,22 @@ import { getSettings, supportedPaymentMethods, whatsappPaymentMethods } from "./
 import { retryFailedNotifications, scheduleOrderNotification } from "./notify/whatsapp";
 import { cancelPaymentLinkFor } from "./payments/link-cancel";
 
-type Q = Pick<PoolClient, "query">;
+export type OrderRow = OrderDoc;
 
-export type OrderRow = {
-  id: string; order_number: string; user_id: string; status: OrderStatus; payment_method: PaymentMethod;
-  payment_status: PaymentStatus; subtotal: number; discount: number; coupon_code: string | null; delivery_fee: number;
-  total: number; delivery_date: string; slot_label: string; address: Order["address"]; customer_note: string | null;
-  reservation_expires_at: Date | null; razorpay_order_id: string | null; created_at: Date;
-  channel: "web" | "whatsapp"; upi_reference: string | null; razorpay_payment_link_url: string | null; whatsapp_updates: boolean;
-  unavailable_item_preference?: "call" | "remove" | null;
-};
-
-export const ORDER_COLUMNS = `o.id, o.order_number, o.user_id, o.status, o.payment_method, o.payment_status, o.subtotal, o.discount,
-  o.coupon_code, o.delivery_fee, o.total, to_char(o.delivery_date, 'YYYY-MM-DD') as delivery_date, o.slot_label, o.address,
-  o.customer_note, o.unavailable_item_preference, o.reservation_expires_at, o.razorpay_order_id, o.created_at,
-  o.channel, o.upi_reference, o.razorpay_payment_link_url, o.whatsapp_updates`;
-
-export async function hydrateOrders(db: Q, rows: OrderRow[]): Promise<Order[]> {
+/** Adds items, history and adjustments to order documents (three queries for any number of orders). */
+export async function hydrateOrders(rows: OrderDoc[], t?: Tx): Promise<Order[]> {
   if (rows.length === 0) return [];
-  const ids = rows.map((r) => r.id);
-  // One after another: on a transaction client, overlapping queries are deprecated in pg (and
-  // removed in pg@9); on the pool, running them in parallel would take three connections per
-  // request, which is what filled the database's connection limit under load.
-  const { rows: items } = await db.query<{
-    id: string; order_id: string; variant_id: string | null; product_id: string | null; product_name: string; variant_label: string;
-    unit_price: number; quantity: number; line_total: number; image_url: string | null;
-  }>("select * from order_items where order_id = any($1::uuid[]) order by product_name", [ids]);
-  const { rows: events } = await db.query<{ order_id: string; status: OrderStatus; note: string | null; created_at: Date }>(
-    "select order_id, status, note, created_at from order_events where order_id = any($1::uuid[]) order by created_at, id",
-    [ids],
-  );
-  const { rows: adjustments } = await db.query<{
-    id: string; order_id: string; kind: "refund" | "replacement"; items: OrderAdjustment["items"]; amount: number; reason: string;
-    status: "pending" | "done"; created_at: Date; done_at: Date | null;
-  }>("select id, order_id, kind, items, amount, reason, status, created_at, done_at from order_adjustments where order_id = any($1::uuid[]) order by created_at", [ids]);
+  const o = t ? { session: t.session } : undefined;
+  const ids = rows.map((r) => r._id);
+  const items = await (await col("order_items")).find({ order_id: { $in: ids } }, o).sort({ product_name: 1 }).toArray();
+  const events = await (await col("order_events")).find({ order_id: { $in: ids } }, o).sort({ created_at: 1, _id: 1 }).toArray();
+  const adjustments = await (await col("order_adjustments")).find({ order_id: { $in: ids } }, o).sort({ created_at: 1 }).toArray();
   return rows.map((r) => ({
-    id: r.id,
+    id: r._id,
     orderNumber: r.order_number,
-    status: r.status,
-    paymentMethod: r.payment_method,
-    paymentStatus: r.payment_status,
+    status: r.status as OrderStatus,
+    paymentMethod: r.payment_method as PaymentMethod,
+    paymentStatus: r.payment_status as PaymentStatus,
     subtotal: r.subtotal,
     discount: r.discount,
     couponCode: r.coupon_code,
@@ -73,51 +51,45 @@ export async function hydrateOrders(db: Q, rows: OrderRow[]): Promise<Order[]> {
     paymentLinkUrl: r.payment_status === "pending" ? (r.razorpay_payment_link_url ?? null) : null,
     whatsappUpdates: Boolean(r.whatsapp_updates),
     items: items
-      .filter((i) => i.order_id === r.id)
+      .filter((i) => i.order_id === r._id)
       .map((i) => ({
-        id: i.id, variantId: i.variant_id, productId: i.product_id, productName: i.product_name, variantLabel: i.variant_label,
+        id: i._id, variantId: i.variant_id, productId: i.product_id, productName: i.product_name, variantLabel: i.variant_label,
         unitPrice: i.unit_price, quantity: i.quantity, lineTotal: i.line_total, imageUrl: i.image_url,
       })),
     events: events
-      .filter((e) => e.order_id === r.id)
-      .map((e) => ({ status: e.status, note: e.note, createdAt: e.created_at.toISOString() })),
+      .filter((e) => e.order_id === r._id)
+      .map((e) => ({ status: e.status as OrderStatus, note: e.note, createdAt: e.created_at.toISOString() })),
     adjustments: adjustments
-      .filter((a) => a.order_id === r.id)
+      .filter((a) => a.order_id === r._id)
       .map((a) => ({
-        id: a.id, kind: a.kind, items: a.items, amount: a.amount, reason: a.reason, status: a.status,
+        id: a._id, kind: a.kind, items: a.items as OrderAdjustment["items"], amount: a.amount, reason: a.reason, status: a.status,
         createdAt: a.created_at.toISOString(), doneAt: a.done_at ? a.done_at.toISOString() : null,
       })),
   }));
 }
 
 /* ------------------------------------------------------------------ */
-/* Customer reads (row-level security enforced)                        */
+/* Customer reads (own orders only)                                    */
 /* ------------------------------------------------------------------ */
 
 export async function listMyOrders(userId: string, limit = 50): Promise<Order[]> {
-  return asUser(userId, async (c) => {
-    const { rows } = await c.query<OrderRow>(
-      `select ${ORDER_COLUMNS} from orders o where o.user_id = auth.uid() order by o.created_at desc limit $1`,
-      [limit],
-    );
-    return hydrateOrders(c, rows);
-  });
+  const rows = await (await col("orders")).find({ user_id: userId }).sort({ created_at: -1 }).limit(limit).toArray();
+  return hydrateOrders(rows);
 }
 
 export async function getMyOrder(userId: string, orderId: string): Promise<Order | null> {
-  return asUser(userId, async (c) => {
-    // Own orders only (RLS would also let staff read every order through this customer path).
-    const { rows } = await c.query<OrderRow>(`select ${ORDER_COLUMNS} from orders o where o.id = $1 and o.user_id = auth.uid()`, [orderId]);
-    const [o] = await hydrateOrders(c, rows);
-    return o ?? null;
-  });
+  const r = await (await col("orders")).findOne({ _id: orderId, user_id: userId });
+  if (!r) return null;
+  const [o] = await hydrateOrders([r]);
+  return o ?? null;
 }
 
 /** Privileged read used by the payment page when opened with a signed pay token. */
-export async function getOrderById(orderId: string, db: Q = pool): Promise<(Order & { userId: string | null; razorpayOrderId: string | null }) | null> {
-  const { rows } = await db.query<OrderRow>(`select ${ORDER_COLUMNS} from orders o where o.id = $1`, [orderId]);
-  const [o] = await hydrateOrders(db, rows);
-  return o ? { ...o, userId: rows[0]!.user_id, razorpayOrderId: rows[0]!.razorpay_order_id } : null;
+export async function getOrderById(orderId: string, t?: Tx): Promise<(Order & { userId: string | null; razorpayOrderId: string | null }) | null> {
+  const r = await (await col("orders")).findOne({ _id: orderId }, t ? { session: t.session } : undefined);
+  if (!r) return null;
+  const [o] = await hydrateOrders([r], t);
+  return o ? { ...o, userId: r.user_id, razorpayOrderId: r.razorpay_order_id } : null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -137,24 +109,13 @@ async function releaseExpiredQuietly(): Promise<void> {
   await releaseExpired().catch((e) => console.error("[orders] releasing expired holds failed", e instanceof Error ? e.message : e));
 }
 
-/** Postgres aborted the transaction to break a lock cycle (40P01) — safe to run it once more. */
-const isDeadlock = (e: unknown) => typeof e === "object" && e !== null && (e as { code?: string }).code === "40P01";
+/** Write conflicts are retried by tx() itself; this keeps the old call sites unchanged. */
 async function retryOnDeadlock<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (e) {
-    if (!isDeadlock(e)) throw e;
-    await new Promise((r) => setTimeout(r, 50 + Math.random() * 150));
-    return fn();
-  }
+  return fn();
 }
 
 export async function releaseExpired(): Promise<number> {
-  const rows = await tx(async (c) => {
-    await labelStockChange(c, "hold_expired");
-    return (await c.query<{ n: number }>("select release_expired_reservations() as n")).rows;
-  });
-  const n = rows[0]?.n ?? 0;
+  const n = await releaseExpiredReservations("hold_expired");
   // Stock came back: drop the cached catalogue (this also runs from GET requests, e.g. Admin → Orders).
   if (n > 0) invalidate(CACHE_TAGS.catalog);
   return n;
@@ -223,7 +184,9 @@ interface CoreOrder {
   fingerprint: string;
   whatsappUpdates: boolean;
   /** Locks and checks the delivery slot (after the stock rows are locked). null = no slot (WhatsApp orders). */
-  slot: ((c: PoolClient) => Promise<{ id: string; label: string }>) | null;
+  slot: ((t: Tx) => Promise<{ id: string; label: string }>) | null;
+  /** Taken before the transaction (a counter, like the old SQL sequence). */
+  orderNumber: string;
   /** Override the stock hold for prepaid methods (minutes). */
   holdMinutes?: number;
   /** Cash-on-delivery orders that the store must confirm first (WhatsApp orders). Stock is still reserved. */
@@ -237,10 +200,11 @@ interface CoreOrder {
  * coupon + history. Prepaid methods start as "pending_payment" (stock held), COD as "placed"
  * (or "pending_confirmation" for WhatsApp orders, until staff confirm them).
  */
-async function insertOrder(c: PoolClient, o: CoreOrder): Promise<string> {
+async function insertOrder(t: Tx, o: CoreOrder): Promise<string> {
+  const so = { session: t.session };
   const ctx = await buildQuote(
     { items: o.items, couponCode: o.couponCode, pincode: o.address.pincode },
-    { userId: o.userId ?? undefined, db: c, lock: true, deliveryRequired: true },
+    { userId: o.userId ?? undefined, t, lock: true, deliveryRequired: true },
   );
   if (!ctx.quote.ok) {
     throw new OrderRejected("Some items in your basket need attention.", quoteMessages(ctx.quote));
@@ -250,56 +214,62 @@ async function insertOrder(c: PoolClient, o: CoreOrder): Promise<string> {
   if (o.expectedTotal !== undefined && ctx.quote.total !== o.expectedTotal) {
     throw new HttpError(409, `The total changed to ${formatINR(ctx.quote.total)} (prices or delivery charges were updated). Please check your order and place it again.`, "PRICE_CHANGED", { total: ctx.quote.total, expectedTotal: o.expectedTotal });
   }
-  const slot = o.slot ? await o.slot(c) : null;
+  const slot = o.slot ? await o.slot(t) : null;
 
   const prepaid = PREPAID_METHODS.includes(o.paymentMethod);
   const firstStatus = prepaid ? "pending_payment" : o.needsConfirmation ? "pending_confirmation" : "placed";
   const hold = o.needsConfirmation && !prepaid
     ? (o.userId ? CONFIRM_HOLD_MINUTES : GUEST_CONFIRM_HOLD_MINUTES)
     : o.holdMinutes !== undefined && o.paymentMethod !== "cod" ? o.holdMinutes : holdMinutesFor(o.paymentMethod);
-  const { rows: orows } = await c.query<{ id: string }>(
-    `insert into orders (user_id, status, payment_method, payment_status, subtotal, discount, coupon_id, coupon_code,
-                         delivery_fee, total, delivery_date, slot_id, slot_label, address, customer_note, idempotency_key,
-                         reservation_expires_at, request_fingerprint, channel, whatsapp_updates, unavailable_item_preference)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
-             case when $17::int is not null then now() + make_interval(mins => $17::int) end, $18, $19, $20, $21)
-     returning id`,
-    [
-      o.userId, firstStatus, o.paymentMethod, prepaid ? "pending" : "cod_pending",
-      ctx.quote.subtotal, ctx.quote.discount, ctx.couponId, ctx.quote.couponCode, ctx.quote.deliveryFee, ctx.quote.total,
-      o.deliveryDate, slot?.id ?? null, slot?.label ?? NO_SLOT_LABEL,
-      JSON.stringify(o.address), o.customerNote ?? null, o.idempotencyKey,
-      prepaid || firstStatus === "pending_confirmation" ? hold : null, o.fingerprint, o.channel, o.whatsappUpdates,
-      o.unavailableItems,
-    ],
-  );
-  const id = orows[0]!.id;
-  await labelStockChange(c, "order_placed", { orderId: id });
+  const now = new Date();
+  const id = newId();
+  const holdMinutes = prepaid || firstStatus === "pending_confirmation" ? hold : null;
+  const doc: OrderDoc = {
+    _id: id, order_number: o.orderNumber, user_id: o.userId, status: firstStatus, payment_method: o.paymentMethod,
+    payment_status: prepaid ? "pending" : "cod_pending", subtotal: ctx.quote.subtotal, discount: ctx.quote.discount,
+    coupon_id: ctx.couponId, coupon_code: ctx.quote.couponCode, delivery_fee: ctx.quote.deliveryFee, total: ctx.quote.total,
+    delivery_date: o.deliveryDate, slot_id: slot?.id ?? null, slot_label: slot?.label ?? NO_SLOT_LABEL, address: o.address,
+    customer_note: o.customerNote ?? null, idempotency_key: o.idempotencyKey,
+    reservation_expires_at: holdMinutes !== null ? new Date(now.getTime() + holdMinutes * 60_000) : null,
+    stock_released: false, razorpay_order_id: null, paid_at: null, cancelled_reason: null, created_at: now, updated_at: now,
+    request_fingerprint: o.fingerprint, channel: o.channel, upi_reference: null, upi_reference_at: null,
+    razorpay_payment_link_id: null, razorpay_payment_link_url: null, whatsapp_updates: o.whatsappUpdates,
+    payment_prep_token: null, payment_prep_at: null, unavailable_item_preference: o.unavailableItems,
+    owner_key: o.userId ?? "guest",
+  };
+  await (await col("orders")).insertOne(doc, so);
+  labelStockChange(t, "order_placed", { orderId: id });
 
+  const items = await col("order_items");
   for (const line of ctx.quote.lines) {
     const meta = ctx.variants.get(line.variantId)!;
     // Guarded take: from the product's total grams for weight packs, else from the pack itself.
-    // Succeeds only if enough stock remains (product + pack rows are already locked).
-    const took = await c.query<{ ok: boolean }>("select take_stock($1, $2) as ok", [line.variantId, line.quantity]);
-    if (!took.rows[0]?.ok) throw new OrderRejected("An item just went out of stock.", { [line.variantId]: "Out of stock." });
-    await c.query(
-      `insert into order_items (order_id, product_id, variant_id, product_name, variant_label, unit_price, quantity, line_total, image_url)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [id, meta.productId, line.variantId, line.productName, line.variantLabel, line.unitPrice, line.quantity, line.lineTotal, meta.imageUrl],
+    // Succeeds only if enough stock remains.
+    if (!(await takeStock(t, line.variantId, line.quantity))) throw new OrderRejected("An item just went out of stock.", { [line.variantId]: "Out of stock." });
+    await items.insertOne(
+      {
+        _id: newId(), order_id: id, product_id: meta.productId, variant_id: line.variantId, product_name: line.productName,
+        variant_label: line.variantLabel, unit_price: line.unitPrice, quantity: line.quantity, line_total: line.lineTotal, image_url: meta.imageUrl,
+      },
+      so,
     );
   }
 
   if (ctx.couponId) {
-    await c.query("insert into coupon_redemptions (coupon_id, order_id, user_id) values ($1,$2,$3)", [ctx.couponId, id, o.userId]);
-    await c.query("update coupons set used_count = used_count + 1 where id = $1", [ctx.couponId]);
+    await (await col("coupon_redemptions")).insertOne({ _id: newId(), coupon_id: ctx.couponId, order_id: id, user_id: o.userId, created_at: now }, so);
+    await (await col("coupons")).updateOne({ _id: ctx.couponId }, { $inc: { used_count: 1 } }, so);
   }
 
   if (o.userId) {
     // Fill the customer's profile name / mobile from their first order if they haven't set them yet.
-    await c.query(
-      "update profiles set full_name = coalesce(nullif(trim(full_name), ''), $2), phone = coalesce(nullif(trim(phone), ''), $3) where id = $1",
-      [o.userId, o.address.fullName, o.address.phone],
-    );
+    const profiles = await col("profiles");
+    const p = await profiles.findOne({ _id: o.userId }, so);
+    if (p) {
+      const set: Record<string, string> = {};
+      if (!p.full_name?.trim()) set.full_name = o.address.fullName;
+      if (!p.phone?.trim()) set.phone = o.address.phone;
+      if (Object.keys(set).length) await profiles.updateOne({ _id: o.userId }, { $set: { ...set, updated_at: now } }, so);
+    }
   }
 
   const holdText = hold === null ? "" : hold >= 120 ? ` (stock held for ${Math.round(hold / 60)} hours)` : ` (stock held for ${hold} minutes)`;
@@ -310,12 +280,12 @@ async function insertOrder(c: PoolClient, o: CoreOrder): Promise<string> {
     : o.paymentMethod === "upi"
       ? `Waiting for UPI payment — staff confirm it in the bank statement${holdText}`
       : `Waiting for payment${holdText}`;
-  await c.query("insert into order_events (order_id, status, note, actor) values ($1,$2,$3,'customer')", [id, firstStatus, note]);
+  await addOrderEvent(t, id, firstStatus, note, "customer");
   return id;
 }
 
-const isIdempotencyConflict = (e: unknown) =>
-  (e as { code?: string }).code === "23505" && String((e as { constraint?: string }).constraint).includes("idempotency");
+const isIdempotencyConflict = (e: unknown) => isDuplicateKey(e, "orders_idempotency_key");
+const recently = () => new Date(Date.now() - 2 * 60_000);
 
 /**
  * Creates an order with server-computed totals and reserves stock atomically.
@@ -358,8 +328,9 @@ async function placeOrderOnce(userId: string, input: PlaceOrderInput): Promise<{
 
   await releaseExpiredQuietly();
 
-  const existing = await query<{ id: string }>("select id from orders where user_id = $1 and idempotency_key = $2", [userId, input.idempotencyKey]);
-  if (existing[0]) return { order: (await getOrderById(existing[0].id))!, created: false };
+  const orders = await col("orders");
+  const existing = await orders.findOne({ user_id: userId, idempotency_key: input.idempotencyKey }, { projection: { _id: 1 } });
+  if (existing) return { order: (await getOrderById(existing._id))!, created: false };
 
   // What is being ordered — identical resubmits within 2 minutes return the first order.
   const fingerprint = orderFingerprint({
@@ -374,26 +345,22 @@ async function placeOrderOnce(userId: string, input: PlaceOrderInput): Promise<{
     coupon: (input.couponCode ?? "").trim().toUpperCase(),
   });
 
+  const orderNumber = await nextOrderNumber();
   try {
-    const result = await tx(async (c): Promise<{ id: string; created: boolean }> => {
+    const result = await tx(async (t): Promise<{ id: string; created: boolean }> => {
+      const so = { session: t.session };
       // One order placement at a time per customer, so two simultaneous submits can't both pass the check below.
-      await c.query("select pg_advisory_xact_lock(hashtext('place_order:' || $1))", [userId]);
-      const dup = await c.query<{ id: string }>(
-        `select id from orders
-          where user_id = $1 and (idempotency_key = $2 or (request_fingerprint = $3 and created_at > now() - interval '2 minutes' and status <> 'cancelled'))
-          order by created_at desc limit 1`,
-        [userId, input.idempotencyKey, fingerprint],
+      await lockKey(t, `place_order:${userId}`);
+      const dup = await orders.findOne(
+        { user_id: userId, $or: [{ idempotency_key: input.idempotencyKey }, { request_fingerprint: fingerprint, created_at: { $gt: recently() }, status: { $ne: "cancelled" } }] },
+        { ...so, sort: { created_at: -1 }, projection: { _id: 1 } },
       );
-      if (dup.rows[0]) return { id: dup.rows[0].id, created: false };
+      if (dup) return { id: dup._id, created: false };
 
       // Resolve the delivery address (saved address must belong to the user).
       let address: AddressSnapshot;
       if (input.addressId) {
-        const { rows } = await c.query(
-          "select label, full_name, phone, line1, line2, landmark, city, state, pincode from addresses where id = $1 and user_id = $2",
-          [input.addressId, userId],
-        );
-        const a = rows[0];
+        const a = await (await col("addresses")).findOne({ _id: input.addressId, user_id: userId }, so);
         if (!a) throw badRequest("Saved address not found.");
         if (!stateMatchesPincode(a.state, a.pincode)) {
           throw badRequest(`Your saved address "${a.label}" says ${a.state}, but ${pincodeStateMessage(a.pincode)} Edit the address in My addresses and try again.`);
@@ -402,34 +369,31 @@ async function placeOrderOnce(userId: string, input: PlaceOrderInput): Promise<{
       } else {
         const a = input.address!;
         address = { label: a.label, fullName: a.fullName, phone: a.phone, line1: a.line1, line2: a.line2 ?? null, landmark: a.landmark ?? null, city: a.city, state: a.state, pincode: a.pincode };
-        const { rows: cnt } = input.saveAddress
-          ? await c.query<{ n: string }>("select count(*) as n from addresses where user_id = $1", [userId])
-          : { rows: [] as { n: string }[] };
+        const book = input.saveAddress ? await (await col("addresses")).find({ user_id: userId }, so).toArray() : [];
         // The address book is capped (MAX_ADDRESSES); the order itself never fails because of it.
-        if (input.saveAddress && Number(cnt[0]?.n ?? 0) < MAX_ADDRESSES) {
-          const first = Number(cnt[0]?.n ?? 0) === 0;
+        if (input.saveAddress && book.length < MAX_ADDRESSES) {
+          const norm = (x: string | null | undefined) => String(x ?? "").trim().toLowerCase();
           // Don't save the same address twice (repeat orders to the same place).
-          await c.query(
-            `insert into addresses (user_id, label, full_name, phone, line1, line2, landmark, city, state, pincode, is_default)
-             select $1::uuid, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text, $9::text, $10::text, $11::boolean
-             where not exists (
-               select 1 from addresses x
-               where x.user_id = $1 and x.pincode = $10
-                 and lower(btrim(x.line1)) = lower(btrim($5)) and lower(btrim(coalesce(x.line2, ''))) = lower(btrim(coalesce($6, '')))
-                 and lower(btrim(x.full_name)) = lower(btrim($3)) and x.phone = $4
-             )`,
-            [userId, a.label, a.fullName, a.phone, a.line1, a.line2 ?? null, a.landmark ?? null, a.city, a.state, a.pincode, first],
-          );
+          const same = book.some((x) => x.pincode === a.pincode && norm(x.line1) === norm(a.line1) && norm(x.line2) === norm(a.line2)
+            && norm(x.full_name) === norm(a.fullName) && x.phone === a.phone);
+          if (!same) {
+            const doc: AddressDoc = {
+              _id: newId(), user_id: userId, label: a.label, full_name: a.fullName, phone: a.phone, line1: a.line1, line2: a.line2 ?? null,
+              landmark: a.landmark ?? null, city: a.city, state: a.state, pincode: a.pincode, is_default: book.length === 0, created_at: new Date(),
+            };
+            await (await col("addresses")).insertOne(doc, so);
+          }
         }
       }
 
-      const id = await insertOrder(c, {
+      const id = await insertOrder(t, {
+        orderNumber,
         userId, address, items: input.items, couponCode: input.couponCode, paymentMethod: input.paymentMethod, channel: "web",
         deliveryDate: input.deliveryDate, customerNote: input.customerNote, unavailableItems: input.unavailableItems ?? "call",
         idempotencyKey: input.idempotencyKey, fingerprint, expectedTotal: input.expectedTotal,
         whatsappUpdates: Boolean(input.whatsappUpdates),
-        slot: async (cc) => {
-          const slot = await lockAndCheckSlot(cc, input.slotId, input.deliveryDate);
+        slot: async (tt) => {
+          const slot = await lockAndCheckSlot(tt, input.slotId, input.deliveryDate);
           if (!slot.ok) throw new OrderRejected(slot.reason, { _slot: slot.reason });
           return { id: input.slotId, label: `${slot.rule.label}, ${slot.rule.startTime}–${slot.rule.endTime}` };
         },
@@ -442,8 +406,8 @@ async function placeOrderOnce(userId: string, input: PlaceOrderInput): Promise<{
   } catch (e) {
     // Concurrent retry with the same idempotency key.
     if (isIdempotencyConflict(e)) {
-      const again = await query<{ id: string }>("select id from orders where user_id = $1 and idempotency_key = $2", [userId, input.idempotencyKey]);
-      if (again[0]) return { order: (await getOrderById(again[0].id))!, created: false };
+      const again = await orders.findOne({ user_id: userId, idempotency_key: input.idempotencyKey }, { projection: { _id: 1 } });
+      if (again) return { order: (await getOrderById(again._id))!, created: false };
     }
     throw e;
   }
@@ -488,45 +452,42 @@ async function placeWhatsAppOrderOnce(userId: string | null, input: WhatsAppOrde
     date: slotId ? deliveryDate : null,
   });
   const owner = userId ?? `guest:${cu.phone}`;
-  const findSame = (c: Q) =>
-    c.query<{ id: string }>(
-      `select id from orders
-        where (case when $1::uuid is null then user_id is null and address->>'phone' = $4 else user_id = $1::uuid end)
-          and (idempotency_key = $2
-               or (request_fingerprint = $3 and created_at > now() - interval '2 minutes' and status <> 'cancelled'))
-        order by created_at desc limit 1`,
-      [userId, input.idempotencyKey, fingerprint, cu.phone],
+  const orders = await col("orders");
+  const findSame = (t?: Tx) =>
+    orders.findOne(
+      {
+        ...(userId ? { user_id: userId } : { user_id: null, "address.phone": cu.phone }),
+        $or: [{ idempotency_key: input.idempotencyKey }, { request_fingerprint: fingerprint, created_at: { $gt: recently() }, status: { $ne: "cancelled" } }],
+      },
+      { sort: { created_at: -1 }, projection: { _id: 1 }, ...(t ? { session: t.session } : {}) },
     );
 
+  const orderNumber = await nextOrderNumber();
   try {
-    const result = await tx(async (c): Promise<{ id: string; created: boolean }> => {
+    const result = await tx(async (t): Promise<{ id: string; created: boolean }> => {
+      const so = { session: t.session };
       // Serialise placements per customer (or per mobile number for guests).
-      await c.query("select pg_advisory_xact_lock(hashtext('place_order:' || $1))", [owner]);
-      const dup = await findSame(c);
-      if (dup.rows[0]) return { id: dup.rows[0].id, created: false };
+      await lockKey(t, `place_order:${owner}`);
+      const dup = await findSame(t);
+      if (dup) return { id: dup._id, created: false };
       if (!userId) {
         // Unpaid or not-yet-confirmed guest orders hold stock; cap them per mobile number.
-        const open = await c.query<{ n: number }>(
-          `select count(*)::int as n from orders
-            where user_id is null and status in ('pending_payment', 'pending_confirmation') and address->>'phone' = $1`,
-          [cu.phone],
-        );
-        if ((open.rows[0]?.n ?? 0) >= GUEST_OPEN_LIMIT) {
+        const open = await orders.countDocuments({ user_id: null, status: { $in: ["pending_payment", "pending_confirmation"] }, "address.phone": cu.phone }, so);
+        if (open >= GUEST_OPEN_LIMIT) {
           throw conflict("This mobile number already has orders waiting for the store to confirm. You can still order on the website (sign in and check out), or message us on WhatsApp about your earlier order.", undefined, "GUEST_OPEN_ORDERS");
         }
         // The per-number lock above doesn't serialise guests with DIFFERENT numbers: without this second
         // lock, a burst of guest orders could all read "39 open" and push the shop past its cap. Taken
         // only for guests, after the per-number lock (same order everywhere → no deadlock), and held to commit.
-        await c.query("select pg_advisory_xact_lock(hashtext('place_order:guest_shop_cap'))");
-        const shop = await c.query<{ n: number }>(
-          // Unpaid UPI / payment-link guest orders hold stock too, so they count towards the shop-wide cap.
-          "select count(*)::int as n from orders where user_id is null and status in ('pending_payment', 'pending_confirmation')",
-        );
-        if ((shop.rows[0]?.n ?? 0) >= GUEST_UNCONFIRMED_SHOP_LIMIT) {
+        await lockKey(t, "place_order:guest_shop_cap");
+        // Unpaid UPI / payment-link guest orders hold stock too, so they count towards the shop-wide cap.
+        const shop = await orders.countDocuments({ user_id: null, status: { $in: ["pending_payment", "pending_confirmation"] } }, so);
+        if (shop >= GUEST_UNCONFIRMED_SHOP_LIMIT) {
           throw new HttpError(503, "We're getting a lot of orders right now. Please sign in to order, or try again in a little while.", "BUSY");
         }
       }
-      const id = await insertOrder(c, {
+      const id = await insertOrder(t, {
+        orderNumber,
         userId, address, items: input.items, couponCode: userId ? input.couponCode : null, paymentMethod: input.paymentMethod,
         channel: "whatsapp", deliveryDate, customerNote: cu.notes || null, unavailableItems: input.unavailableItems ?? "call",
         idempotencyKey: input.idempotencyKey, fingerprint, whatsappUpdates: Boolean(input.whatsappUpdates), expectedTotal: input.expectedTotal,
@@ -534,8 +495,8 @@ async function placeWhatsAppOrderOnce(userId: string | null, input: WhatsAppOrde
         needsConfirmation: true,
         // Slot capacity is shared with website orders; without a slot the time is agreed on WhatsApp.
         slot: slotId
-          ? async (cc) => {
-              const slot = await lockAndCheckSlot(cc, slotId, deliveryDate);
+          ? async (tt) => {
+              const slot = await lockAndCheckSlot(tt, slotId, deliveryDate);
               if (!slot.ok) throw new OrderRejected(slot.reason, { _slot: slot.reason });
               return { id: slotId, label: `${slot.rule.label}, ${slot.rule.startTime}–${slot.rule.endTime}` };
             }
@@ -550,8 +511,8 @@ async function placeWhatsAppOrderOnce(userId: string | null, input: WhatsAppOrde
     return { order, created: result.created };
   } catch (e) {
     if (isIdempotencyConflict(e)) {
-      const again = await findSame(pool);
-      if (again.rows[0]) return { order: (await getOrderById(again.rows[0].id))!, created: false };
+      const again = await findSame();
+      if (again) return { order: (await getOrderById(again._id))!, created: false };
       // Same retry key, but different details (e.g. another mobile number): a clear 409, not a raw 500.
       throw conflict("This order request was already used with different details. Please refresh the page and try again.");
     }
@@ -564,9 +525,9 @@ async function placeWhatsAppOrderOnce(userId: string | null, input: WhatsAppOrde
 /* ------------------------------------------------------------------ */
 
 export async function cancelOrder(orderId: string, actor: string, reason: string) {
-  await tx(async (c) => {
-    await labelStockChange(c, "order_cancelled", { orderId });
-    await c.query("select cancel_order($1, $2, $3)", [orderId, actor, reason]);
+  await tx(async (t) => {
+    labelStockChange(t, "order_cancelled", { orderId });
+    await cancelOrderTx(t, orderId, actor, reason);
   });
   cancelPaymentLinkFor(orderId);
 }
@@ -577,19 +538,16 @@ export async function cancelOrder(orderId: string, actor: string, reason: string
  * can't be overridden. Staff cancellations keep their wider rules (adminUpdateOrderStatus).
  */
 export async function customerCancel(userId: string, orderId: string) {
-  await tx(async (c) => {
-    const { rows } = await c.query<{ status: OrderStatus; upi_claimed: boolean }>(
-      "select status, (payment_method = 'upi' and upi_reference is not null and payment_status = 'pending') as upi_claimed from orders where id = $1 and user_id = $2 for update",
-      [orderId, userId],
-    );
-    const o = rows[0];
-    if (!o) throw notFound("Order not found.");
+  await tx(async (t) => {
+    const found = await (await col("orders")).findOne({ _id: orderId, user_id: userId }, { session: t.session });
+    if (!found) throw notFound("Order not found.");
+    const o = { status: found.status as OrderStatus, upi_claimed: found.payment_method === "upi" && found.upi_reference !== null && found.payment_status === "pending" };
     if (!canCustomerCancel(o.status)) throw conflict("This order can no longer be cancelled. Please contact support.");
     // The customer told us they paid (UTR sent): cancelling here would mark it "payment failed" and nobody
     // would check the bank. The store checks the payment and cancels with a refund if needed.
     if (o.upi_claimed) throw conflict("You've sent a UPI payment reference for this order, so the store needs to check it first. Please contact the store to cancel — they'll refund you if the money arrived.", undefined, "UPI_CLAIMED");
-    await labelStockChange(c, "order_cancelled", { orderId, actorId: userId });
-    await c.query("select cancel_order($1, $2, $3)", [orderId, "customer", "Cancelled by customer"]);
+    labelStockChange(t, "order_cancelled", { orderId, actorId: userId });
+    await cancelOrderTx(t, orderId, "customer", "Cancelled by customer");
   });
   cancelPaymentLinkFor(orderId);
   return getMyOrder(userId, orderId);
@@ -609,17 +567,9 @@ export async function reorderItems(userId: string, orderId: string, cart: { vari
   const inCart = new Map<string, number>();
   for (const l of cart) inCart.set(l.variantId, (inCart.get(l.variantId) ?? 0) + l.quantity);
   const ids = [...new Set([...order.items.map((i) => i.variantId).filter((x): x is string => Boolean(x)), ...inCart.keys()])];
-  const rows = await query<{
-    id: string; stock: number; active: boolean; slug: string; price: number; label: string; product_id: string;
-    product_name: string; stock_grams: number | null; grams: number | null; image_url: string | null;
-  }>(
-    `select v.id, v.stock, (v.active and p.active and c.active) as active, p.slug, v.price, v.label, p.id as product_id,
-            p.name as product_name, p.stock_grams::float8 as stock_grams, pack_label_grams(v.label) as grams,
-            (select url from product_images i where i.product_id = p.id order by sort_order limit 1) as image_url
-       from product_variants v join products p on p.id = v.product_id join categories c on c.id = p.category_id
-      where v.id = any($1::uuid[])`,
-    [ids],
-  );
+  const vrows = await loadVariantRows(ids);
+  const slugs = new Map((await (await col("products")).find({ _id: { $in: [...new Set(vrows.map((v) => v.product_id))] } }, { projection: { slug: 1 } }).toArray()).map((p) => [p._id, p.slug]));
+  const rows = vrows.map((v) => ({ ...v, active: v.active && v.product_active, slug: slugs.get(v.product_id) ?? "" }));
   const avail = new Map(rows.map((r) => [r.id, r]));
   const gramsLeft = new Map<string, number>();
   for (const r of rows) {

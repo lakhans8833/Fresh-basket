@@ -6,8 +6,8 @@ import { deleteAccount, updateProfile } from "@/lib/account";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { clientIp, rateLimit } from "@/lib/http";
-import { DEV_COOKIE, supabaseServerClient } from "@/lib/auth";
-import { env } from "@/lib/env";
+import { DEV_COOKIE } from "@/lib/auth";
+import { SESSION_COOKIE } from "@/lib/accounts";
 
 export const GET = route(async () => {
   const s = await getSession();
@@ -32,6 +32,6 @@ export const DELETE = route(async (req) => {
   // The login no longer exists: clear this browser's session cookies (the app just drops its token).
   const store = await cookies();
   store.delete(DEV_COOKIE);
-  if (env.auth.mode === "supabase") await (await supabaseServerClient()).auth.signOut({ scope: "local" }).catch(() => undefined);
+  store.delete(SESSION_COOKIE);
   return json({ deleted: true, ...result });
 });

@@ -1,6 +1,5 @@
 import "server-only";
 import { createHmac } from "node:crypto";
-import { envAlias } from "./env-alias";
 
 /**
  * Central place for server configuration. Nothing in this file is sent to the browser.
@@ -14,19 +13,24 @@ function read(name: string): string | undefined {
   return v && v.trim() !== "" ? v.trim() : undefined;
 }
 
-// Supabase settings may carry a prefix from the Vercel integration (e.g. STORAGE_POSTGRES_URL).
-const supabaseUrl = envAlias("NEXT_PUBLIC_SUPABASE_URL") ?? envAlias("SUPABASE_URL");
-const supabaseAnonKey = envAlias("NEXT_PUBLIC_SUPABASE_ANON_KEY") ?? envAlias("SUPABASE_ANON_KEY");
-const serviceRoleKey = envAlias("SUPABASE_SERVICE_ROLE_KEY");
+// MongoDB (Atlas or self-hosted). MONGODB_URI, or MONGO_URL / DATABASE_URL when it is a mongodb:// URL.
+const mongoUrl = read("MONGODB_URI") ?? read("MONGO_URL") ?? (/^mongodb(\+srv)?:\/\//.test(read("DATABASE_URL") ?? "") ? read("DATABASE_URL") : undefined);
+
+/** Database name: MONGODB_DB, else the one in the connection string's path, else "freshbasket". */
+function mongoDbName(url: string | undefined): string {
+  const explicit = read("MONGODB_DB");
+  if (explicit) return explicit;
+  const m = url ? /^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]+)/.exec(url) : null;
+  return m?.[1] ? decodeURIComponent(m[1]) : "freshbasket";
+}
 
 /**
- * APP_SECRET signs the app's own tokens. If it isn't set, derive one from a server-only Supabase
- * secret (never sent to the browser) so a fresh Vercel project with only the Supabase integration
- * still works. Setting APP_SECRET explicitly is still recommended.
+ * APP_SECRET signs the app's own tokens (sessions, payment links). If it isn't set, derive one from
+ * the database URL (server-only) so a fresh install still works. Setting APP_SECRET is recommended:
+ * changing it signs everybody out.
  */
 function derivedSecret(): string | undefined {
-  const base = envAlias("SUPABASE_JWT_SECRET") ?? serviceRoleKey;
-  return base ? createHmac("sha256", base).update("fresh-basket:app-secret:v1").digest("hex") : undefined;
+  return mongoUrl ? createHmac("sha256", mongoUrl).update("fresh-basket:app-secret:v1").digest("hex") : undefined;
 }
 const razorpayKeyId = read("RAZORPAY_KEY_ID");
 const razorpayKeySecret = read("RAZORPAY_KEY_SECRET");
@@ -40,27 +44,24 @@ const DEV_APP_SECRET = "dev-only-insecure-secret-change-me-0123456789";
 
 export const env = {
   isProd,
-  // DATABASE_URL, or POSTGRES_URL as created by the Vercel ↔ Supabase integration.
-  databaseUrl: read("DATABASE_URL") ?? envAlias("POSTGRES_URL") ?? "postgres://postgres:postgres@localhost:5432/freshbasket",
+  mongoUrl: mongoUrl ?? "mongodb://127.0.0.1:27017/freshbasket",
+  mongoConfigured: Boolean(mongoUrl),
+  mongoDbName: mongoDbName(mongoUrl),
   appUrl: read("NEXT_PUBLIC_APP_URL") ?? (read("VERCEL_PROJECT_PRODUCTION_URL") ? `https://${read("VERCEL_PROJECT_PRODUCTION_URL")}` : "http://localhost:3000"),
   appSecret: read("APP_SECRET") ?? derivedSecret() ?? (devFeaturesAllowed ? DEV_APP_SECRET : undefined),
 
+  /**
+   * "accounts": email + password / email-code accounts stored in MongoDB (users collection).
+   * "dev": development sign-in with just an email (never in production).
+   */
   auth: {
-    mode: (supabaseUrl && supabaseAnonKey ? "supabase" : devFeaturesAllowed ? "dev" : "unconfigured") as
-      | "supabase"
-      | "dev"
-      | "unconfigured",
-    supabaseUrl,
-    supabaseAnonKey,
+    mode: (mongoUrl ? "accounts" : devFeaturesAllowed ? "dev" : "unconfigured") as "accounts" | "dev" | "unconfigured",
   },
 
+  /** Uploaded images are stored in MongoDB (GridFS) and served from /api/files/<id>. */
   storage: {
-    mode: (supabaseUrl && serviceRoleKey ? "supabase" : devFeaturesAllowed ? "local" : "none") as
-      | "supabase"
-      | "local"
-      | "none",
-    serviceRoleKey,
-    bucket: read("SUPABASE_STORAGE_BUCKET") ?? "product-images",
+    mode: (mongoUrl || devFeaturesAllowed ? "gridfs" : "none") as "gridfs" | "none",
+    bucket: read("UPLOADS_BUCKET") ?? "uploads",
   },
 
   payments: {
@@ -97,8 +98,7 @@ export const env = {
 
   /**
    * Outgoing email over SMTP (Nodemailer), e.g. Gmail with an app password, Zoho, Brevo or Amazon SES.
-   * Server-only secrets. Account-verification codes go out this way when it is set up together with
-   * Supabase Auth's service role key; otherwise Supabase sends its own confirmation emails (as before).
+   * Server-only secrets. Sign-in codes, account confirmation and password-reset emails go out this way.
    */
   smtp: {
     host: read("SMTP_HOST"),
@@ -115,9 +115,9 @@ export const env = {
   devFeaturesAllowed,
 };
 
-/** Verification codes are emailed by this app (Nodemailer) instead of Supabase's own mailer. */
+/** Sign-in codes and account emails can be sent (SMTP is set up). Without it, accounts need a password and no email. */
 export function emailCodesBySmtp(): boolean {
-  return Boolean(env.smtp.host && env.smtp.user && env.smtp.pass && env.auth.mode === "supabase" && env.storage.serviceRoleKey && env.appSecret);
+  return Boolean(env.smtp.host && env.smtp.user && env.smtp.pass && env.auth.mode === "accounts" && env.appSecret);
 }
 
 export function requireAppSecret(): string {

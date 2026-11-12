@@ -1,5 +1,5 @@
 import { json, route } from "@/lib/http";
-import { query } from "@/lib/db";
+import { col } from "@/lib/db";
 import { CACHE_TAGS, cached } from "@/lib/cache";
 
 /**
@@ -9,10 +9,10 @@ import { CACHE_TAGS, cached } from "@/lib/cache";
  */
 const slugs = cached("catalog-slugs", [CACHE_TAGS.catalog], 60, async () => {
   const [products, categories] = await Promise.all([
-    query<{ slug: string }>("select slug from products where active"),
-    query<{ slug: string }>("select slug from categories where active"),
+    (await col("products")).distinct("slug", { active: true }),
+    (await col("categories")).distinct("slug", { active: true }),
   ]);
-  return { products: products.map((r) => r.slug), categories: categories.map((r) => r.slug) };
+  return { products, categories };
 });
 
 export const GET = route(async () => json(await slugs(), { headers: { "cache-control": "no-store" } }));

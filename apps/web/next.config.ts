@@ -1,21 +1,9 @@
 import type { NextConfig } from "next";
-import { envAlias } from "./src/lib/env-alias";
-
-// Public Supabase settings (safe for the browser by design). They may arrive with an integration
-// prefix (e.g. NEXT_PUBLIC_STORAGE_SUPABASE_URL); expose them under the standard names the
-// browser code and proxy read.
-const publicSupabaseUrl = envAlias("NEXT_PUBLIC_SUPABASE_URL") ?? envAlias("SUPABASE_URL");
-const publicSupabaseAnonKey = envAlias("NEXT_PUBLIC_SUPABASE_ANON_KEY") ?? envAlias("SUPABASE_ANON_KEY");
-const supabaseHost = publicSupabaseUrl ? new URL(publicSupabaseUrl).hostname : null;
-
 // Content-Security-Policy (production builds only — `next dev` needs eval for hot reload). Scripts stay
 // limited to this site + Razorpay Checkout; 'unsafe-inline' is needed for Next.js's inline bootstrap scripts
-// and the product JSON-LD (no nonces, so pages can stay statically cached). Connections: this site, the
-// Supabase project (auth), Razorpay, and the free reverse-geocoding API used by "Use my location".
-// The project's real origin — scheme and port included (a self-hosted or local Supabase may be
-// http://host:54321; building "https://host" from the hostname alone blocked every sign-in request).
-const supabaseOrigin = publicSupabaseUrl ? new URL(publicSupabaseUrl).origin : "https://*.supabase.co";
-const supabaseWs = supabaseOrigin.replace(/^http/, "ws");
+// and the product JSON-LD (no nonces, so pages can stay statically cached). Connections: this site,
+// Razorpay, and the free reverse-geocoding API used by "Use my location". Photos are served by this
+// site (/api/files); photos still at their old Supabase Storage address keep loading (img-src https:).
 // Vercel preview deployments load the Vercel toolbar (feedback/comments) from vercel.live.
 const previewToolbar = process.env.VERCEL_ENV === "preview" ? " https://vercel.live" : "";
 // FB-05: Cloudflare Turnstile on the email-code form, only when both keys are set (lib/turnstile.ts).
@@ -25,9 +13,9 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://*.razorpay.com${previewToolbar}${turnstile}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: https: ${supabaseOrigin}`, // + the project origin when it isn't https (self-hosted)
+  "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' ${supabaseOrigin} ${supabaseWs} https://*.razorpay.com https://api.bigdatacloud.net${previewToolbar}`,
+  `connect-src 'self' https://*.razorpay.com https://api.bigdatacloud.net${previewToolbar}`,
   `frame-src 'self' https://*.razorpay.com${previewToolbar}${turnstile}`,
   "worker-src 'self'",
   "manifest-src 'self'",
@@ -48,13 +36,12 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   transpilePackages: ["@freshbasket/shared"],
   env: {
-    ...(publicSupabaseUrl ? { NEXT_PUBLIC_SUPABASE_URL: publicSupabaseUrl } : {}),
-    ...(publicSupabaseAnonKey ? { NEXT_PUBLIC_SUPABASE_ANON_KEY: publicSupabaseAnonKey } : {}),
     ...(turnstileSiteKey ? { NEXT_PUBLIC_TURNSTILE_SITE_KEY: turnstileSiteKey } : {}),
   },
   poweredByHeader: false,
   images: {
-    remotePatterns: supabaseHost ? [{ protocol: "https", hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }] : [],
+    // Photos not yet copied out of Supabase Storage (see scripts/import-from-supabase.mjs --copy-images).
+    remotePatterns: [{ protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" }],
   },
   turbopack: {
     rules: {
