@@ -56,7 +56,7 @@ src/app/                 expo-router routes
   checkout.tsx           address, slot, payment method, place order
   orders/[id].tsx        tracking timeline, cancel, complete payment (polls while pending)
   addresses.tsx          saved addresses (add / edit / delete / default)
-  login.tsx              dev login or Supabase email + password
+  login.tsx              dev login, or store account (email + password / emailed code)
 src/components/          Button, ProductCard, QuantityStepper, PriceRow, States, Skeleton, Chip, ScreenHeader, ...
 src/lib/                 api client, auth, cart, settings, favourites, payment helpers
 src/theme/               colour tokens, fonts, spacing
@@ -70,7 +70,7 @@ src/theme/               colour tokens, fonts, spacing
 * **Auth.** On start the app calls `GET /api/auth/config`.
   * `dev` → "Development login": an email (or the *Sample customer* button) calls
     `POST /api/auth/dev-login`. The token is kept in `expo-secure-store` (AsyncStorage on web).
-  * `supabase` → email + password via `@supabase/supabase-js` (session in AsyncStorage).
+  * `accounts` → the store's own accounts (MongoDB Atlas, through the website API): email + password, or an emailed code when the store has SMTP. The session token is kept in the Keychain / Keystore and sent as `Authorization: Bearer`.
     `session.access_token` is sent as the Bearer token.
 * **Idempotency.** Each order attempt sends a fresh `idempotencyKey`. The key stays the same
   for retries of the same request and is regenerated whenever the order contents change.

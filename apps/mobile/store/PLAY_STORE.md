@@ -9,7 +9,7 @@ The steps marked **Owner** need the store owner's own Google / Expo accounts, pa
 |---|---|---|---|
 | 1 | Merge PR #2 so the live API (https://fresh-basket-veg.vercel.app) has the app's endpoints, the 4 new migrations and **account deletion** | Owner | open |
 | 2 | Replace the template text on `/privacy`, `/terms`, `/returns` (they show "[date]", "Template") — Play needs a real **privacy policy URL** | Owner (legal text) | open |
-| 3 | Supabase: SMTP + `{{ .Token }}` in the *Confirm signup* / *Magic link* templates, Site URL = the live site (sign-up emails must work in the app) | Owner | open |
+| 3 | SMTP set on the website (Vercel `SMTP_*`), so sign-up / sign-in codes are emailed to app users | Owner | done |
 | 4 | Fill support phone / email in Admin → Settings (shown in the app and needed for the store listing "Contact details") | Owner | open |
 
 ## 1. Accounts (Owner)
@@ -90,7 +90,7 @@ npx eas-cli build -p android --profile production
 * Users can request deletion: **Yes** — in-app and at `/delete-account`.
 * Not collected: location (PIN code is typed), contacts, photos, device IDs, analytics, ads IDs, payment card data
   (online payments are handled by Razorpay's own checkout, not stored by the app).
-* Third parties that process data on the store's behalf (service providers, not "sharing"): Supabase (sign-in),
+* Third parties that process data on the store's behalf (service providers, not "sharing"): MongoDB Atlas (store database, incl. accounts),
   Vercel (hosting), Razorpay (online payments, if enabled), WhatsApp (only when the customer chooses WhatsApp ordering).
 
 ## 6. After launch
