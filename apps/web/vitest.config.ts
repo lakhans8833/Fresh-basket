@@ -12,7 +12,7 @@ export default defineConfig({
     environment: "node",
     globalSetup: ["test/global-setup.ts"],
     env: {
-      DATABASE_URL: process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/freshbasket_test",
+      MONGODB_URI: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017/freshbasket_test?directConnection=true",
       APP_SECRET: "test-secret-test-secret-test-secret",
       RAZORPAY_KEY_SECRET: "",
     },

@@ -15,7 +15,7 @@ const NO_ACCESS = "This account doesn't have admin access. Ask the store admin t
  * Staff sign-in: email + password only (no sign-up, no email codes). Customers who try it are
  * signed out again straight away, so a customer session never lingers on the admin screens.
  */
-export function AdminLoginForm({ mode, next, signedInAs }: { mode: "supabase" | "dev" | "unconfigured"; next: string; signedInAs: string | null }) {
+export function AdminLoginForm({ mode, next, signedInAs }: { mode: "accounts" | "dev" | "unconfigured"; next: string; signedInAs: string | null }) {
   const { refresh, logout } = useSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

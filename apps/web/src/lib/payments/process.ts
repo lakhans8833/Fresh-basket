@@ -1,6 +1,7 @@
 import "server-only";
-import type { PoolClient } from "pg";
-import { labelStockChange, pool, tx } from "../db";
+import { ObjectId } from "mongodb";
+import { col, isDuplicateKey, labelStockChange, tx, type Tx } from "../db";
+import { addOrderEvent, markOrderPaidTx } from "../stock";
 import { scheduleOrderNotification } from "../notify/whatsapp";
 import { CACHE_TAGS, invalidate } from "../cache";
 
@@ -50,68 +51,68 @@ export type ProcessResult =
  */
 export async function processPaymentEvent(ev: NormalisedPaymentEvent): Promise<ProcessResult> {
   let paidOrder: string | null = null;
-  const result = await tx(async (c): Promise<ProcessResult> => {
-    const ins = await c.query(
-      `insert into payment_events (provider, event_id, event_type, payload) values ($1,$2,$3,$4)
-       on conflict (provider, event_id) do nothing returning id`,
-      [ev.provider, ev.eventId, ev.rawType, JSON.stringify(ev.payload)],
-    );
-    if (ins.rowCount === 0) return "duplicate";
-    const eventRowId = ins.rows[0].id as number;
-
-    const finish = async (result: ProcessResult) => {
-      await c.query("update payment_events set result = $2 where id = $1", [eventRowId, result]);
-      return result;
-    };
-
-    if (ev.type === "other" || !ev.paymentId) return finish("ignored");
-
-    let orderId: string | undefined;
-    if (ev.paymentLink) {
-      // Payment Link: the link must belong to one of our link orders, be fully paid in INR by a
-      // captured payment, and the amounts must agree (mark_order_paid also checks the order total).
-      const l = ev.paymentLink;
-      if (l.status !== "paid" || ev.paymentStatus !== "captured" || (ev.currency && ev.currency !== "INR")) return finish("ignored");
-      if (l.amountPaid === null || ev.amount === null || l.amountPaid !== ev.amount) return finish("amount_mismatch");
-      const { rows } = await c.query<{ id: string }>(
-        `select id from orders where payment_method = 'razorpay_link'
-            and (razorpay_payment_link_id = $1::text or ($1::text is null and order_number = $2::text))
-          limit 1`,
-        [l.id, l.referenceId],
+  let result: ProcessResult;
+  try {
+    result = await tx(async (t): Promise<ProcessResult> => {
+      const so = { session: t.session };
+      paidOrder = null;
+      const events = await col("payment_events");
+      if (await events.findOne({ provider: ev.provider, event_id: ev.eventId }, so)) return "duplicate";
+      const eventRowId = new ObjectId();
+      await events.insertOne(
+        { _id: eventRowId, provider: ev.provider, event_id: ev.eventId, event_type: ev.rawType, payload: ev.payload, result: null, received_at: new Date() },
+        so,
       );
-      orderId = rows[0]?.id;
-    } else {
-      // Checkout payment: the signature already proves the event is Razorpay's; also require the
-      // payment itself to be a captured INR payment (defence in depth, as for payment links above).
-      if (ev.type === "payment.captured" && ((ev.currency && ev.currency !== "INR") || (ev.paymentStatus && ev.paymentStatus !== "captured"))) {
-        return finish("ignored");
+
+      const finish = async (r: ProcessResult) => {
+        await events.updateOne({ _id: eventRowId }, { $set: { result: r } }, so);
+        return r;
+      };
+
+      if (ev.type === "other" || !ev.paymentId) return finish("ignored");
+
+      const orders = await col("orders");
+      let orderId: string | undefined;
+      if (ev.paymentLink) {
+        // Payment Link: the link must belong to one of our link orders, be fully paid in INR by a
+        // captured payment, and the amounts must agree (markOrderPaid also checks the order total).
+        const l = ev.paymentLink;
+        if (l.status !== "paid" || ev.paymentStatus !== "captured" || (ev.currency && ev.currency !== "INR")) return finish("ignored");
+        if (l.amountPaid === null || ev.amount === null || l.amountPaid !== ev.amount) return finish("amount_mismatch");
+        const o = await orders.findOne(
+          { payment_method: "razorpay_link", ...(l.id ? { razorpay_payment_link_id: l.id } : { order_number: l.referenceId ?? "" }) },
+          { ...so, projection: { _id: 1 } },
+        );
+        orderId = o?._id;
+      } else {
+        // Checkout payment: the signature already proves the event is Razorpay's; also require the
+        // payment itself to be a captured INR payment (defence in depth, as for payment links above).
+        if (ev.type === "payment.captured" && ((ev.currency && ev.currency !== "INR") || (ev.paymentStatus && ev.paymentStatus !== "captured"))) {
+          return finish("ignored");
+        }
+        const o = ev.orderId
+          ? await orders.findOne({ _id: ev.orderId }, { ...so, projection: { _id: 1 } })
+          : ev.providerOrderId ? await orders.findOne({ razorpay_order_id: ev.providerOrderId }, { ...so, projection: { _id: 1 } }) : null;
+        orderId = o?._id;
       }
-      const { rows } = await c.query<{ id: string }>(
-        ev.orderId
-          ? "select id from orders where id = $1"
-          : "select id from orders where razorpay_order_id = $1",
-        [ev.orderId ?? ev.providerOrderId],
-      );
-      orderId = rows[0]?.id;
-    }
-    if (!orderId) return finish("order_not_found");
+      if (!orderId) return finish("order_not_found");
 
-    if (ev.type === "payment.failed") {
-      await c.query(
-        "insert into order_events (order_id, status, note, actor) select id, status, $2, 'system' from orders where id = $1",
-        [orderId, `Payment attempt failed (${ev.paymentId}). Customer can retry until the reservation expires.`],
-      );
-      return finish("failed_recorded");
-    }
+      if (ev.type === "payment.failed") {
+        const o = (await orders.findOne({ _id: orderId }, so))!;
+        await addOrderEvent(t, orderId, o.status, `Payment attempt failed (${ev.paymentId}). Customer can retry until the reservation expires.`);
+        return finish("failed_recorded");
+      }
 
-    await labelStockChange(c, "late_payment", { orderId }); // only a late payment re-takes stock
-    const { rows: r } = await c.query<{ result: ProcessResult }>(
-      "select mark_order_paid($1, $2, $3, $4, $5, 'webhook') as result",
-      [orderId, ev.provider, ev.providerOrderId, ev.paymentId, ev.amount],
-    );
-    paidOrder = orderId;
-    return finish(r[0]!.result);
-  });
+      labelStockChange(t, "late_payment", { orderId }); // only a late payment re-takes stock
+      const r = await markOrderPaidTx(t, orderId, ev.provider, ev.providerOrderId, ev.paymentId, ev.amount ?? 0, "webhook");
+      paidOrder = orderId;
+      return finish(r as ProcessResult);
+    });
+  } catch (e) {
+    // The same webhook delivered twice at the same moment: the other delivery recorded it.
+    if (isDuplicateKey(e, "payment_events_provider_event_id_key")) return "duplicate";
+    throw e;
+  }
   confirmedOnPayment(paidOrder, result);
   return result;
 }
@@ -119,21 +120,25 @@ export async function processPaymentEvent(ev: NormalisedPaymentEvent): Promise<P
 /** Used by the client-side "verify" call after the server has independently confirmed the payment. */
 type VerifiedPayment = { orderId: string; provider: PaymentProvider; providerOrderId: string; paymentId: string; amount: number };
 
-/** mark_order_paid on an open transaction (the caller may already hold the order row). Call afterPaymentApplied after commit. */
-export async function applyVerifiedPayment(c: PoolClient, args: VerifiedPayment): Promise<ProcessResult> {
-  await labelStockChange(c, "late_payment", { orderId: args.orderId }); // only a late payment re-takes stock
-  const { rows } = await c.query<{ result: ProcessResult }>(
-    "select mark_order_paid($1, $2, $3, $4, $5, 'client_verify') as result",
-    [args.orderId, args.provider, args.providerOrderId, args.paymentId, args.amount],
-  );
-  return rows[0]!.result;
+/** markOrderPaid on an open transaction (the caller may already hold the order). Call afterPaymentApplied after commit. */
+export async function applyVerifiedPayment(t: Tx, args: VerifiedPayment): Promise<ProcessResult> {
+  labelStockChange(t, "late_payment", { orderId: args.orderId }); // only a late payment re-takes stock
+  return (await markOrderPaidTx(t, args.orderId, args.provider, args.providerOrderId, args.paymentId, args.amount, "client_verify")) as ProcessResult;
 }
 
 /** Cache + customer notification once a payment has been committed. */
 export const afterPaymentApplied = confirmedOnPayment;
 
 export async function markPaidFromVerifiedPayment(args: VerifiedPayment): Promise<ProcessResult> {
-  const result = await tx((c) => applyVerifiedPayment(c, args));
+  const run = () => tx((t) => applyVerifiedPayment(t, args));
+  let result: ProcessResult;
+  try {
+    result = await run();
+  } catch (e) {
+    // The webhook recorded the same payment at the same moment: run again, it is now "already processed".
+    if (!isDuplicateKey(e, "payments_provider_payment_id_key")) throw e;
+    result = await run();
+  }
   confirmedOnPayment(args.orderId, result);
   return result;
 }
@@ -173,4 +178,3 @@ export function normaliseRazorpayEvent(body: {
   };
 }
 
-export { pool };

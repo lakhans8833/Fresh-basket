@@ -1,7 +1,8 @@
 import "server-only";
 import type { Category, ProductDetail, ProductSummary, Variant } from "@freshbasket/shared";
 import { expandSearchTerms, looseMatch } from "@freshbasket/shared";
-import { query } from "./db";
+import { col } from "./db";
+import { firstImages } from "./quote";
 import { CACHE_TAGS, cached } from "./cache";
 import { defaultVariant } from "@/components/product/default-variant";
 
@@ -24,15 +25,27 @@ type ProductRow = {
   stock_grams?: number | null;
 };
 
-const PRODUCT_SELECT = `
-  select p.id, p.slug, p.name, p.category_id, c.name as category_name, c.slug as category_slug,
-         p.description, p.highlights, p.seasonal, p.featured, p.storage_tips, p.shelf_life, p.origin, p.nutrition,
-         p.stock_grams::float8 as stock_grams,
-         (select url from product_images i where i.product_id = p.id order by sort_order limit 1) as image_url,
-         (select json_agg(json_build_object('id', v.id, 'label', v.label, 'price', v.price, 'mrp', v.mrp, 'stock', v.stock, 'active', v.active, 'note', v.note) order by v.sort_order, v.price)
-            from product_variants v where v.product_id = p.id and v.active) as variants
-    from products p join categories c on c.id = p.category_id
-`;
+/** Products (with category, first photo and active packs) as the old SQL view returned them. */
+async function productRows(filter: { activeOnly: boolean }): Promise<ProductRow[]> {
+  const cats = await (await col("categories")).find(filter.activeOnly ? { active: true } : {}).toArray();
+  const byCat = new Map(cats.map((c) => [c._id, c]));
+  const products = (await (await col("products")).find(filter.activeOnly ? { active: true } : {}).toArray()).filter((p) => byCat.has(p.category_id));
+  const ids = products.map((p) => p._id);
+  const packs = await (await col("product_variants")).find({ product_id: { $in: ids }, active: true }).sort({ sort_order: 1, price: 1 }).toArray();
+  const imgs = await firstImages(ids);
+  return products
+    .map((p) => {
+      const c = byCat.get(p.category_id)!;
+      const vs = packs.filter((v) => v.product_id === p._id).map((v) => ({ id: v._id, label: v.label, price: v.price, mrp: v.mrp, stock: v.stock, active: v.active, note: v.note }));
+      return {
+        id: p._id, slug: p.slug, name: p.name, category_id: p.category_id, category_name: c.name, category_slug: c.slug,
+        description: p.description, highlights: p.highlights ?? [], seasonal: p.seasonal, featured: p.featured,
+        storage_tips: p.storage_tips, shelf_life: p.shelf_life, origin: p.origin, nutrition: p.nutrition,
+        stock_grams: p.stock_grams ?? null, image_url: imgs.get(p._id) ?? null, variants: vs.length ? vs : null,
+      };
+    })
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
 
 function toSummary(r: ProductRow): ProductSummary {
   const variants: Variant[] = (r.variants ?? []).map((v) => ({ ...v }));
@@ -54,13 +67,13 @@ function toSummary(r: ProductRow): ProductSummary {
 
 /** Active categories with product counts (cached; see lib/cache.ts). */
 export const listCategories = cached("categories-v1", [CACHE_TAGS.catalog], 300, async (): Promise<Category[]> => {
-  const rows = await query<{ id: string; slug: string; name: string; description: string | null; image_url: string | null; sort_order: number; product_count: string }>(
-    `select c.*, (select count(*) from products p where p.category_id = c.id and p.active) as product_count
-       from categories c where c.active order by c.sort_order, c.name`,
+  const cats = await (await col("categories")).find({ active: true }).sort({ sort_order: 1, name: 1 }).toArray();
+  const counts = new Map(
+    (await (await col("products")).aggregate<{ _id: string; n: number }>([{ $match: { active: true } }, { $group: { _id: "$category_id", n: { $sum: 1 } } }]).toArray()).map((c) => [c._id, c.n]),
   );
-  return rows.map((r) => ({
-    id: r.id, slug: r.slug, name: r.name, description: r.description, imageUrl: r.image_url, sortOrder: r.sort_order,
-    productCount: Number(r.product_count),
+  return cats.map((r) => ({
+    id: r._id, slug: r.slug, name: r.name, description: r.description, imageUrl: r.image_url, sortOrder: r.sort_order,
+    productCount: counts.get(r._id) ?? 0,
   }));
 });
 
@@ -111,9 +124,7 @@ export const PRICE_BUCKETS: { key: string; label: string; min: number; max: numb
  * whenever stock or the catalogue changes (lib/cache.ts). Filtering happens in memory — the whole
  * shop is a few hundred rows at most, and one cached read is far faster than a query per page.
  */
-const activeProductRows = cached("products-v3", [CACHE_TAGS.catalog], 300, () =>
-  query<ProductRow>(`${PRODUCT_SELECT} where p.active and c.active order by p.name`),
-);
+const activeProductRows = cached("products-v3", [CACHE_TAGS.catalog], 300, () => productRows({ activeOnly: true }));
 
 export async function listProducts(f: ProductFilters = {}): Promise<ProductSummary[]> {
   if (f.ids && f.ids.length === 0) return [];
@@ -159,8 +170,8 @@ export async function listProducts(f: ProductFilters = {}): Promise<ProductSumma
   return f.limit ? items.slice(0, f.limit) : items;
 }
 
-const productImages = cached("product-images-v1", [CACHE_TAGS.catalog], 300, (productId: string) =>
-  query<{ id: string; url: string; alt: string | null }>("select id, url, alt from product_images where product_id = $1 order by sort_order", [productId]),
+const productImages = cached("product-images-v1", [CACHE_TAGS.catalog], 300, async (productId: string) =>
+  (await (await col("product_images")).find({ product_id: productId }).sort({ sort_order: 1 }).toArray()).map((i) => ({ id: i._id, url: i.url, alt: i.alt })),
 );
 
 export async function getProduct(slug: string): Promise<ProductDetail | null> {
@@ -176,17 +187,13 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
 /** Variants for cart display; includes inactive ones so the cart can explain why they're unavailable. */
 export async function getVariantsForCart(ids: string[]) {
   if (ids.length === 0) return [];
-  return query<{
-    variant_id: string; label: string; price: number; stock: number; variant_active: boolean;
-    product_id: string; product_slug: string; product_name: string; product_active: boolean; image_url: string | null;
-  }>(
-    `select v.id as variant_id, v.label, v.price, v.stock, v.active as variant_active,
-            p.id as product_id, p.slug as product_slug, p.name as product_name, (p.active and c.active) as product_active,
-            (select url from product_images i where i.product_id = p.id order by sort_order limit 1) as image_url
-       from product_variants v join products p on p.id = v.product_id join categories c on c.id = p.category_id
-      where v.id = any($1::uuid[])`,
-    [ids],
-  );
+  const { loadVariantRows } = await import("./quote");
+  const rows = await loadVariantRows(ids);
+  const slugs = new Map((await (await col("products")).find({ _id: { $in: [...new Set(rows.map((r) => r.product_id))] } }, { projection: { slug: 1 } }).toArray()).map((p) => [p._id, p.slug]));
+  return rows.map((r) => ({
+    variant_id: r.id, label: r.label, price: r.price, stock: r.stock, variant_active: r.active,
+    product_id: r.product_id, product_slug: slugs.get(r.product_id) ?? "", product_name: r.product_name, product_active: r.product_active, image_url: r.image_url,
+  }));
 }
 
 /**
@@ -195,12 +202,17 @@ export async function getVariantsForCart(ids: string[]) {
  */
 /** Ids of products sold most in the last 30 days (≥3 units), or [] when there are fewer than 4. */
 export const bestSellerIds = cached("best-sellers-v1", [CACHE_TAGS.catalog], 600, async (limit: number = 8): Promise<string[]> => {
-  const rows = await query<{ product_id: string }>(
-    `select oi.product_id from order_items oi join orders o on o.id = oi.order_id
-      where o.status <> 'cancelled' and o.created_at > now() - interval '30 days' and oi.product_id is not null
-      group by oi.product_id having sum(oi.quantity) >= 3 order by sum(oi.quantity) desc limit $1`,
-    [limit],
-  );
+  const since = new Date(Date.now() - 30 * 24 * 3600_000);
+  const rows = (await (await col("orders")).aggregate<{ _id: string; q: number }>([
+    { $match: { status: { $ne: "cancelled" }, created_at: { $gt: since } } },
+    { $lookup: { from: "order_items", localField: "_id", foreignField: "order_id", as: "items" } },
+    { $unwind: "$items" },
+    { $match: { "items.product_id": { $ne: null } } },
+    { $group: { _id: "$items.product_id", q: { $sum: "$items.quantity" } } },
+    { $match: { q: { $gte: 3 } } },
+    { $sort: { q: -1 } },
+    { $limit: limit },
+  ]).toArray()).map((r) => ({ product_id: r._id }));
   return rows.length < 4 ? [] : rows.map((r) => r.product_id);
 });
 
@@ -248,14 +260,14 @@ export function priceBucketsFrom(items: ProductSummary[]): { key: string; label:
  * first, with the pack size they bought last time. Only products still on sale are returned.
  */
 export async function listBuyAgain(userId: string, limit = 12): Promise<{ products: ProductSummary[]; lastVariant: Record<string, string> }> {
-  const rows = await query<{ product_id: string; variant_id: string | null; created_at: Date }>(
-    `select distinct on (oi.product_id) oi.product_id, oi.variant_id, o.created_at
-       from order_items oi
-       join orders o on o.id = oi.order_id
-      where o.user_id = $1 and o.status <> 'cancelled' and oi.product_id is not null
-      order by oi.product_id, o.created_at desc`,
-    [userId],
-  );
+  const rows = (await (await col("orders")).aggregate<{ _id: string; variant_id: string | null; created_at: Date }>([
+    { $match: { user_id: userId, status: { $ne: "cancelled" } } },
+    { $lookup: { from: "order_items", localField: "_id", foreignField: "order_id", as: "items" } },
+    { $unwind: "$items" },
+    { $match: { "items.product_id": { $ne: null } } },
+    { $sort: { created_at: -1 } },
+    { $group: { _id: "$items.product_id", variant_id: { $first: "$items.variant_id" }, created_at: { $first: "$created_at" } } },
+  ]).toArray()).map((r) => ({ product_id: r._id, variant_id: r.variant_id, created_at: r.created_at }));
   if (!rows.length) return { products: [], lastVariant: {} };
   const recency = new Map(rows.map((r) => [r.product_id, new Date(r.created_at).getTime()]));
   const products = (await listProducts({ ids: rows.map((r) => r.product_id) }))

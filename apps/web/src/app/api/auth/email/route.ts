@@ -1,7 +1,9 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { clientIp, HttpError, json, parseBody, rateLimit, route } from "@/lib/http";
-import { emailCodesBySmtp } from "@/lib/env";
+import { cookies } from "next/headers";
+import { emailCodesBySmtp, env } from "@/lib/env";
+import { checkPasswordRules, createUser, hashPassword, issueSession, SESSION_COOKIE, sessionCookieOptions } from "@/lib/accounts";
 import { sendAuthEmail } from "@/lib/auth-email";
 import { emailLimitKey, ipNetworkKey } from "@/lib/limit-keys";
 import { requireTurnstile } from "@/lib/turnstile";
@@ -17,7 +19,7 @@ const schema = z.object({
 
 /**
  * Sign-in / sign-up / password emails sent by this app over SMTP (free, e.g. Gmail) — only when SMTP
- * is set up (GET /api/auth/config says `emailCodes: "app"`). Otherwise clients use Supabase directly.
+ * is set up (GET /api/auth/config says `emailCodes: "app"`).
  *
  * Limits (protect the mailbox's daily allowance and stop anyone using the store to spam an address):
  * - per network (IPv6 grouped by /64 — not wider: mobile carriers put many customers in one /48): 10 per 10 min;
@@ -30,8 +32,21 @@ const schema = z.object({
  * - whole shop: 300 an hour (protects the mailbox's sending allowance).
  */
 export const POST = route(async (req) => {
-  if (!emailCodesBySmtp()) throw new HttpError(404, "Email codes are sent by Supabase on this store.", "EMAIL_BY_SUPABASE");
   const body = await parseBody(req, schema);
+  if (!emailCodesBySmtp()) {
+    // No email service yet: new accounts are created with their password straight away (no email
+    // confirmation — as Supabase did with "Confirm email" switched off). Codes and reset links need email.
+    if (body.action !== "signup" || env.auth.mode !== "accounts") {
+      throw new HttpError(503, "Email isn't set up on this store yet. Please sign in with your password, or contact the store to reset it.", "EMAIL_NOT_CONFIGURED");
+    }
+    await rateLimit(`signup:ip:${clientIp(req)}`, 5, 60 * 60_000);
+    if (!body.password) throw new HttpError(400, "Choose a password.");
+    checkPasswordRules(body.password);
+    const user = await createUser({ email: body.email, passwordHash: await hashPassword(body.password), confirmed: true, fullName: body.name ?? null });
+    const token = await issueSession(user);
+    (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions(new URL(req.url).protocol === "https:"));
+    return json({ sent: false, session: true, token });
+  }
   const ip = clientIp(req); // IPv6 already grouped by /64
   await requireTurnstile(req, body.turnstileToken, ip);
   const to = emailLimitKey(body.email);

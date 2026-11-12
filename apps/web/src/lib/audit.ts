@@ -1,5 +1,6 @@
 import "server-only";
-import { query } from "./db";
+import { ObjectId } from "mongodb";
+import { col } from "./db";
 import type { RequestContext } from "./request-context";
 
 /** Keys whose values never go into the audit log. */
@@ -59,11 +60,10 @@ export async function writeAuditLog(req: Request, bodyCopy: Request | null, stat
       } else details = { note: `large body (${text.length} bytes) not stored` };
     } else if (type) details = { note: type.split(";")[0] };
     const url = new URL(req.url);
-    await query(
-      `insert into admin_audit_log (actor_id, actor_email, actor_role, method, path, status, details)
-       values ($1, $2, $3, $4, $5, $6, $7)`,
-      [actor.id, actor.email, actor.role, req.method, url.pathname, status, details === null ? null : JSON.stringify(details)],
-    );
+    await (await col("admin_audit_log")).insertOne({
+      _id: new ObjectId(), created_at: new Date(), actor_id: actor.id, actor_email: actor.email, actor_role: actor.role,
+      method: req.method, path: url.pathname, status, details,
+    });
   } catch (e) {
     console.error("[audit] could not record admin action:", e instanceof Error ? e.message : e);
   }

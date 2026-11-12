@@ -6,7 +6,7 @@ import { getOrderById } from "@/lib/orders";
 import { payToken } from "@/lib/tokens";
 import { capturePayment, fetchPayment, verifyCheckoutSignature } from "@/lib/payments/razorpay";
 import { afterPaymentApplied, applyVerifiedPayment, markPaidFromVerifiedPayment } from "@/lib/payments/process";
-import { tx } from "@/lib/db";
+import { col, lockDoc, tx } from "@/lib/db";
 
 /**
  * Called by the checkout page after Razorpay's handler fires. The client callback alone
@@ -37,19 +37,17 @@ export const POST = route(async (req) => {
     // A cancel that arrives meanwhile waits (a few seconds at most; capture times out at 15 s) and then sees a
     // paid order. Usable = waiting for payment, or released because the payment window ran out (a late payment
     // revives it). For an order cancelled on purpose the authorisation is NOT captured: Razorpay voids it.
-    const out = await tx(async (c) => {
-      const { rows } = await c.query<{ status: string; expired: boolean }>(
-        "select status, coalesce(cancelled_reason = 'Payment was not completed in time', false) as expired from orders where id = $1 for update",
-        [order.id],
-      );
-      const o = rows[0]!;
+    const out = await tx(async (t) => {
+      await lockDoc(t, "orders", order.id);
+      const d = (await (await col("orders")).findOne({ _id: order.id }, { session: t.session }))!;
+      const o = { status: d.status, expired: d.cancelled_reason === "Payment was not completed in time" };
       if (!(o.status === "pending_payment" || (o.status === "cancelled" && o.expired))) {
         return { status: o.status === "cancelled" ? "order_cancelled" : "already_paid" } as const;
       }
       const cap = await capturePayment(payment.id, order.total).catch(() => null);
       // Not confirmed yet — the webhook will finalise it. The order page polls for status.
       if (!belongs(cap)) return { status: "pending_confirmation" } as const;
-      return { status: await applyVerifiedPayment(c, { orderId: order.id, provider: "razorpay", providerOrderId: cap!.order_id, paymentId: cap!.id, amount: cap!.amount }), applied: true } as const;
+      return { status: await applyVerifiedPayment(t, { orderId: order.id, provider: "razorpay", providerOrderId: cap!.order_id, paymentId: cap!.id, amount: cap!.amount }), applied: true } as const;
     });
     if ("applied" in out) afterPaymentApplied(order.id, out.status);
     return json({ status: out.status }, out.status === "pending_confirmation" ? { status: 202 } : undefined);

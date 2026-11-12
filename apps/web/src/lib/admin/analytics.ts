@@ -1,20 +1,15 @@
 import "server-only";
-import { query } from "../db";
+import { addDays, istDateString } from "@freshbasket/shared";
+import { col } from "../db";
+import type { OrderDoc } from "../schema";
 
 export const ANALYTICS_RANGES = [7, 30, 90] as const;
 export type AnalyticsRange = (typeof ANALYTICS_RANGES)[number];
 
 /** Orders that count as sales: same rule as "Revenue today" on the dashboard. */
-const SALE = `o.status not in ('cancelled','pending_confirmation','pending_payment') and o.payment_status in ('paid','cod_pending','cod_collected')`;
+const isSale = (o: OrderDoc) => !["cancelled", "pending_confirmation", "pending_payment"].includes(o.status) && ["paid", "cod_pending", "cod_collected"].includes(o.payment_status);
 /** Orders that were really placed (not abandoned online payments, not cancelled). */
-const PLACED = `o.status not in ('cancelled','pending_payment')`;
-/** An order's sales value: its total less refunds recorded after delivery (Problems after delivery). */
-const NET = `(o.total - coalesce((select sum(a.amount) from order_adjustments a where a.order_id = o.id and a.kind = 'refund'), 0))`;
-/** Packs of an order line that were refunded after delivery. */
-const REFUNDED_QTY = `coalesce((select sum((e->>'quantity')::int) from order_adjustments a, jsonb_array_elements(a.items) e
-                         where a.order_id = i.order_id and a.kind = 'refund' and e->>'itemId' = i.id::text), 0)`;
-const IST_DAY = `(o.created_at at time zone 'Asia/Kolkata')::date`;
-const IST_TODAY = `(now() at time zone 'Asia/Kolkata')::date`;
+const isPlaced = (o: OrderDoc) => !["cancelled", "pending_payment"].includes(o.status);
 
 export interface Analytics {
   days: number;
@@ -29,57 +24,69 @@ export interface Analytics {
 
 /** Read-only sales figures for the dashboard charts (whole India-time days; today included). */
 export async function adminAnalytics(days: AnalyticsRange): Promise<Analytics> {
-  const from = `${IST_TODAY} - ${days - 1}`;
-  const inRange = `${IST_DAY} between ${from} and ${IST_TODAY}`;
-  const [daily, totals, previous, statuses, topProducts, areas] = await Promise.all([
-    query<{ date: string; sales: number; orders: number }>(
-      `select to_char(d, 'YYYY-MM-DD') as date,
-              coalesce(sum(${NET}) filter (where ${SALE}), 0)::float8 as sales,
-              count(o.id) filter (where ${PLACED})::int as orders
-         from generate_series(${from}, ${IST_TODAY}, interval '1 day') d
-         left join orders o on ${IST_DAY} = d::date
-        group by d order by d`,
-    ),
-    query<{ sales: number; orders: number; items: number }>(
-      `select coalesce(sum(${NET}) filter (where ${SALE}), 0)::float8 as sales,
-              count(*) filter (where ${PLACED})::int as orders,
-              coalesce((select sum(greatest(i.quantity - ${REFUNDED_QTY}, 0)) from order_items i join orders o2 on o2.id = i.order_id
-                         where ${SALE.replaceAll("o.", "o2.")} and (o2.created_at at time zone 'Asia/Kolkata')::date between ${from} and ${IST_TODAY}), 0)::float8 as items
-         from orders o where ${inRange}`,
-    ),
-    query<{ sales: number; orders: number }>(
-      `select coalesce(sum(${NET}) filter (where ${SALE}), 0)::float8 as sales, count(*) filter (where ${PLACED})::int as orders
-         from orders o where ${IST_DAY} between ${from} - ${days} and ${from} - 1`,
-    ),
-    query<{ status: string; count: number }>(
-      `select o.status, count(*)::int as count from orders o where ${inRange} and o.status <> 'pending_payment' group by o.status order by count desc`,
-    ),
-    query<{ name: string; quantity: number; sales: number }>(
-      `select i.product_name as name, sum(greatest(i.quantity - ${REFUNDED_QTY}, 0))::float8 as quantity,
-              sum(i.unit_price * greatest(i.quantity - ${REFUNDED_QTY}, 0))::float8 as sales
-         from order_items i join orders o on o.id = i.order_id
-        where ${SALE} and ${inRange}
-        group by i.product_name order by sales desc, quantity desc limit 6`,
-    ),
-    query<{ pincode: string; name: string; orders: number; sales: number }>(
-      `select coalesce(o.address->>'pincode', '—') as pincode,
-              coalesce(max(a.area_name), max(o.address->>'city'), '') as name,
-              count(*)::int as orders, coalesce(sum(${NET}) filter (where ${SALE}), 0)::float8 as sales
-         from orders o left join lateral (select area_name from delivery_areas d where d.pincode = o.address->>'pincode' order by d.active desc limit 1) a on true
-        where ${PLACED} and ${inRange}
-        group by 1 order by orders desc, sales desc limit 6`,
-    ),
-  ]);
-  const t = totals[0] ?? { sales: 0, orders: 0, items: 0 };
-  const salesOrders = await query<{ n: number }>(`select count(*)::int as n from orders o where ${SALE} and ${inRange}`);
-  const n = salesOrders[0]?.n ?? 0;
+  const today = istDateString(new Date());
+  const from = addDays(today, -(days - 1));
+  const prevFrom = addDays(from, -days);
+  const start = new Date(`${prevFrom}T00:00:00+05:30`);
+  const orders = await (await col("orders")).find({ created_at: { $gte: start } }).toArray();
+  const ids = orders.map((o) => o._id);
+  const refunds = await (await col("order_adjustments")).find({ order_id: { $in: ids }, kind: "refund" }).toArray();
+  const items = await (await col("order_items")).find({ order_id: { $in: ids } }).toArray();
+  const areaNames = new Map<string, { name: string; active: boolean }>();
+  for (const a of await (await col("delivery_areas")).find({}).toArray()) {
+    const cur = areaNames.get(a.pincode);
+    if (!cur || (!cur.active && a.active)) areaNames.set(a.pincode, { name: a.area_name, active: a.active });
+  }
+
+  const refundBy = new Map<string, number>();
+  const refundedQty = new Map<string, number>(); // order item id → packs refunded after delivery
+  for (const r of refunds) {
+    refundBy.set(r.order_id, (refundBy.get(r.order_id) ?? 0) + r.amount);
+    for (const e of (Array.isArray(r.items) ? r.items : []) as { itemId?: string; quantity?: number }[]) {
+      if (e?.itemId) refundedQty.set(String(e.itemId), (refundedQty.get(String(e.itemId)) ?? 0) + Number(e.quantity ?? 0));
+    }
+  }
+  const net = (o: OrderDoc) => o.total - (refundBy.get(o._id) ?? 0);
+  const dayOf = (o: OrderDoc) => istDateString(o.created_at);
+  const inRange = orders.filter((o) => dayOf(o) >= from && dayOf(o) <= today);
+  const inPrev = orders.filter((o) => dayOf(o) >= prevFrom && dayOf(o) < from);
+
+  const daily = Array.from({ length: days }, (_, i) => addDays(from, i)).map((date) => {
+    const mine = inRange.filter((o) => dayOf(o) === date);
+    return { date, sales: mine.filter(isSale).reduce((s, o) => s + net(o), 0), orders: mine.filter(isPlaced).length };
+  });
+  const saleIds = new Set(inRange.filter(isSale).map((o) => o._id));
+  const keptQty = (i: { _id: string; quantity: number }) => Math.max(i.quantity - (refundedQty.get(i._id) ?? 0), 0);
+  const saleItems = items.filter((i) => saleIds.has(i.order_id));
+  const sales = inRange.filter(isSale).reduce((s, o) => s + net(o), 0);
+  const nSales = saleIds.size;
+
+  const statusCount = new Map<string, number>();
+  for (const o of inRange) if (o.status !== "pending_payment") statusCount.set(o.status, (statusCount.get(o.status) ?? 0) + 1);
+
+  const byProduct = new Map<string, { quantity: number; sales: number }>();
+  for (const i of saleItems) {
+    const q = keptQty(i);
+    const cur = byProduct.get(i.product_name) ?? { quantity: 0, sales: 0 };
+    byProduct.set(i.product_name, { quantity: cur.quantity + q, sales: cur.sales + i.unit_price * q });
+  }
+
+  const byArea = new Map<string, { name: string; orders: number; sales: number }>();
+  for (const o of inRange.filter(isPlaced)) {
+    const pin = o.address?.pincode || "—";
+    const cur = byArea.get(pin) ?? { name: areaNames.get(pin)?.name ?? o.address?.city ?? "", orders: 0, sales: 0 };
+    cur.orders += 1;
+    if (isSale(o)) cur.sales += net(o);
+    byArea.set(pin, cur);
+  }
+
   return {
     days,
     daily,
-    totals: { sales: t.sales, orders: t.orders, items: t.items, avgOrder: n ? Math.round(t.sales / n) : 0 },
-    previous: previous[0] ?? { sales: 0, orders: 0 },
-    statuses,
-    topProducts,
-    areas,
+    totals: { sales, orders: inRange.filter(isPlaced).length, items: saleItems.reduce((s, i) => s + keptQty(i), 0), avgOrder: nSales ? Math.round(sales / nSales) : 0 },
+    previous: { sales: inPrev.filter(isSale).reduce((s, o) => s + net(o), 0), orders: inPrev.filter(isPlaced).length },
+    statuses: [...statusCount].map(([status, count]) => ({ status, count })).sort((a, b) => b.count - a.count),
+    topProducts: [...byProduct].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.sales - a.sales || b.quantity - a.quantity).slice(0, 6),
+    areas: [...byArea].map(([pincode, v]) => ({ pincode, ...v })).sort((a, b) => b.orders - a.orders || b.sales - a.sales).slice(0, 6),
   };
 }

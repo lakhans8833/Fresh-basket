@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { query, queryOne } from "../db";
+import { col } from "../db";
 import { env } from "../env";
 import { cancelPaymentLinkAtRazorpay } from "./razorpay";
 
@@ -12,12 +12,11 @@ import { cancelPaymentLinkAtRazorpay } from "./razorpay";
 export function cancelPaymentLinkFor(orderId: string) {
   const run = async () => {
     try {
-      const o = await queryOne<{ link: string | null; method: string; payment_status: string }>(
-        "select razorpay_payment_link_id as link, payment_method as method, payment_status from orders where id = $1",
-        [orderId],
-      );
+      const orders = await col("orders");
+      const d = await orders.findOne({ _id: orderId }, { projection: { razorpay_payment_link_id: 1, payment_method: 1, payment_status: 1 } });
+      const o = d ? { link: d.razorpay_payment_link_id, method: d.payment_method, payment_status: d.payment_status } : null;
       if (!o?.link || o.link.startsWith("creating:") || o.method !== "razorpay_link" || o.payment_status === "paid") return;
-      await query("update orders set razorpay_payment_link_url = null where id = $1", [orderId]);
+      await orders.updateOne({ _id: orderId }, { $set: { razorpay_payment_link_url: null } });
       if (env.payments.online === "razorpay") await cancelPaymentLinkAtRazorpay(o.link);
     } catch (e) {
       console.error("[razorpay] cancel payment link failed", orderId, e);

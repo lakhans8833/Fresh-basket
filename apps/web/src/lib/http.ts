@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { invalidateAfter } from "./cache";
-import { query, queryOne } from "./db";
+import { col, isDuplicateKey } from "./db";
 import { isAuditedRequest, writeAuditLog } from "./audit";
 import { requestContext, type RequestContext } from "./request-context";
 
@@ -75,7 +75,7 @@ async function handle<C>(fn: Handler<C>, req: Request, ctx: C): Promise<Response
       // A NUL / invalid byte in a text field (the database can't store it): the input's fault, not ours.
       return NextResponse.json({ error: "Some text contains a character that can't be saved. Please remove it and try again.", code: "BAD_TEXT" }, { status: 400 });
     }
-    if (pgCode === "23505") {
+    if (pgCode === "23505" || isDuplicateKey(e)) {
       return NextResponse.json({ error: "That already exists.", code: "DUPLICATE" }, { status: 409 });
     }
     console.error("[api]", req.method, new URL(req.url).pathname, e);
@@ -116,23 +116,23 @@ export async function rateLimit(key: string, limit: number, windowMs: number): P
   if (local.n > limit) throw tooMany();
   try {
     const keyHash = createHash("sha256").update(key).digest("hex");
-    const row = await queryOne<{ hits: number; reset_ms: string }>(
-      `insert into public.rate_limits (key_hash, hits, reset_at)
-       values ($1, 1, now() + $2 * interval '1 millisecond')
-       on conflict (key_hash) do update set
-         hits = case when rate_limits.reset_at <= now() then 1 else rate_limits.hits + 1 end,
-         reset_at = case when rate_limits.reset_at <= now() then excluded.reset_at else rate_limits.reset_at end
-       returning hits, (extract(epoch from reset_at) * 1000)::bigint::text as reset_ms`,
-      [keyHash, windowMs],
+    const now = new Date();
+    const expired = { $or: [{ $eq: [{ $ifNull: ["$reset_at", null] }, null] }, { $lte: ["$reset_at", now] }] };
+    const row = await (await col("rate_limits")).findOneAndUpdate(
+      { _id: keyHash },
+      [{ $set: {
+        hits: { $cond: [expired, 1, { $add: ["$hits", 1] }] },
+        reset_at: { $cond: [expired, new Date(now.getTime() + windowMs), "$reset_at"] },
+      } }],
+      { upsert: true, returnDocument: "after" },
     );
     if (row) {
       // Keep the local copy in step, so the next over-limit request is refused without the database.
       local.n = Math.max(local.n, row.hits);
-      local.reset = Number(row.reset_ms);
+      local.reset = row.reset_at.getTime();
       if (row.hits > limit) throw tooMany();
     }
-    // Housekeeping: now and then, drop counters whose window ended a day ago.
-    if (Math.random() < 0.01) void query("delete from public.rate_limits where reset_at < now() - interval '1 day'").catch(() => undefined);
+    // Finished windows are removed by the TTL index on reset_at (lib/indexes.ts).
   } catch (e) {
     if (e instanceof HttpError) throw e;
     console.warn("[rate-limit] shared counter unavailable, using this instance's memory only");
@@ -146,7 +146,7 @@ export async function rateLimitCount(key: string): Promise<number> {
   const mem = local && local.reset >= Date.now() ? local.n : 0;
   try {
     const keyHash = createHash("sha256").update(key).digest("hex");
-    const row = await queryOne<{ hits: number }>("select hits from public.rate_limits where key_hash = $1 and reset_at > now()", [keyHash]);
+    const row = await (await col("rate_limits")).findOne({ _id: keyHash, reset_at: { $gt: new Date() } });
     return Math.max(mem, row?.hits ?? 0);
   } catch {
     return mem;

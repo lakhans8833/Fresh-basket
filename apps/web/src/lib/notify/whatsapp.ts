@@ -1,7 +1,8 @@
 import "server-only";
 import { after } from "next/server";
 import { isValidIndianMobile, normalizePhone, type OrderStatus } from "@freshbasket/shared";
-import { query, queryOne } from "../db";
+import { ObjectId } from "mongodb";
+import { col, isDuplicateKey } from "../db";
 import { env } from "../env";
 import { trackUrlFor } from "../payments/start";
 
@@ -43,11 +44,14 @@ export function whatsappNotificationsEnabled(cfg: WhatsAppCloudConfig = env.what
 }
 
 async function log(orderId: string, event: NotifyEvent, status: "skipped", error: string) {
-  await query(
-    `insert into order_notifications (order_id, channel, event, status, error) values ($1, 'whatsapp', $2, $3, $4)
-     on conflict (order_id, channel, event) do nothing`,
-    [orderId, event, status, error],
-  );
+  const now = new Date();
+  await (await col("order_notifications")).updateOne(
+    { order_id: orderId, channel: "whatsapp", event },
+    { $setOnInsert: { _id: new ObjectId(), status, error, recipient: null, provider_message_id: null, attempts: 1, created_at: now, updated_at: now } },
+    { upsert: true },
+  ).catch((e) => {
+    if (!isDuplicateKey(e)) throw e;
+  });
 }
 
 export async function notifyOrderEvent(
@@ -59,18 +63,15 @@ export async function notifyOrderEvent(
   const template = cfg.templates[event];
   if (!whatsappNotificationsEnabled(cfg) || !template) return "disabled";
   try {
-    const o = await queryOne<{ order_number: string; status: string; whatsapp_updates: boolean; phone: string | null; full_name: string | null }>(
-      "select order_number, status, whatsapp_updates, address->>'phone' as phone, address->>'fullName' as full_name from orders where id = $1",
-      [orderId],
-    );
+    const d = await (await col("orders")).findOne({ _id: orderId }, { projection: { order_number: 1, status: 1, whatsapp_updates: 1, address: 1 } });
+    const o = d ? { order_number: d.order_number, status: d.status, whatsapp_updates: d.whatsapp_updates, phone: d.address?.phone ?? null, full_name: d.address?.fullName ?? null } : null;
     if (!o) return "skipped";
     // A message about an order that was cancelled since — or, on a later retry, about a step the order
     // has already moved past — would only confuse the customer.
     if (o.status === "cancelled" || (deps.retry && (STEP[o.status] ?? 0) > STEP_OF_EVENT[event])) {
-      await query(
-        `update order_notifications set status = 'skipped', error = $3, updated_at = now()
-          where order_id = $1 and channel = 'whatsapp' and event = $2 and status in ('failed', 'sending')`,
-        [orderId, event, o.status === "cancelled" ? "Order was cancelled" : "Order has moved on to a later step"],
+      await (await col("order_notifications")).updateOne(
+        { order_id: orderId, channel: "whatsapp", event, status: { $in: ["failed", "sending"] } },
+        { $set: { status: "skipped", error: o.status === "cancelled" ? "Order was cancelled" : "Order has moved on to a later step", updated_at: new Date() } },
       );
       return "skipped";
     }
@@ -87,18 +88,29 @@ export async function notifyOrderEvent(
     // Claim the (order, event) slot. A sent/sending/skipped row means someone already handled it;
     // a failed row may be retried (max 3 attempts, at least a minute apart), and so may a send stuck
     // in "sending" for 10+ minutes.
-    const claim = await query<{ id: number }>(
-      `insert into order_notifications (order_id, channel, event, status, recipient) values ($1, 'whatsapp', $2, 'sending', $3)
-       on conflict (order_id, channel, event) do update
-         set status = 'sending', attempts = order_notifications.attempts + 1, recipient = excluded.recipient, error = null, updated_at = now()
-         where order_notifications.attempts < 3
-           and ((order_notifications.status = 'failed' and order_notifications.updated_at < now() - interval '1 minute')
-                -- a send that was cut off (function timed out) before recording its result
-                or (order_notifications.status = 'sending' and order_notifications.updated_at < now() - interval '10 minutes'))
-       returning id`,
-      [orderId, event, to],
-    );
-    const rowId = claim[0]?.id;
+    const notes = await col("order_notifications");
+    const now = new Date();
+    let rowId: ObjectId | null = null;
+    try {
+      const fresh = new ObjectId();
+      await notes.insertOne({ _id: fresh, order_id: orderId, channel: "whatsapp", event, status: "sending", recipient: to, provider_message_id: null, error: null, attempts: 1, created_at: now, updated_at: now });
+      rowId = fresh;
+    } catch (e) {
+      if (!isDuplicateKey(e)) throw e;
+      const retried = await notes.findOneAndUpdate(
+        {
+          order_id: orderId, channel: "whatsapp", event, attempts: { $lt: 3 },
+          $or: [
+            { status: "failed", updated_at: { $lt: new Date(now.getTime() - 60_000) } },
+            // a send that was cut off (function timed out) before recording its result
+            { status: "sending", updated_at: { $lt: new Date(now.getTime() - 10 * 60_000) } },
+          ],
+        },
+        { $set: { status: "sending", recipient: to, error: null, updated_at: now }, $inc: { attempts: 1 } },
+        { returnDocument: "after" },
+      );
+      rowId = retried?._id ?? null;
+    }
     if (!rowId) return "duplicate";
 
     const firstName = (o.full_name ?? "").trim().split(/\s+/)[0]?.slice(0, 30) || "there";
@@ -141,10 +153,7 @@ export async function notifyOrderEvent(
     } catch (e) {
       error = `Request failed: ${(e as Error).message}`;
     }
-    await query(
-      "update order_notifications set status = $2, provider_message_id = $3, error = $4, updated_at = now() where id = $1",
-      [rowId, status, messageId, error?.slice(0, 500) ?? null],
-    );
+    await notes.updateOne({ _id: rowId }, { $set: { status, provider_message_id: messageId, error: error?.slice(0, 500) ?? null, updated_at: new Date() } });
     if (error) console.error("[whatsapp] order update failed", orderId, event, error);
     return status;
   } catch (e) {
@@ -172,13 +181,11 @@ export function scheduleOrderNotification(orderId: string, event: NotifyEvent | 
 export async function retryFailedNotifications(): Promise<number> {
   if (!whatsappNotificationsEnabled()) return 0;
   try {
-    const rows = await query<{ order_id: string; event: NotifyEvent }>(
-      `select order_id, event from order_notifications
-        where channel = 'whatsapp' and attempts < 3
-          and ((status = 'failed' and updated_at < now() - interval '1 minute')
-               or (status = 'sending' and updated_at < now() - interval '10 minutes'))
-        order by updated_at limit 10`,
-    );
+    const now = Date.now();
+    const rows = (await (await col("order_notifications")).find({
+      channel: "whatsapp", attempts: { $lt: 3 },
+      $or: [{ status: "failed", updated_at: { $lt: new Date(now - 60_000) } }, { status: "sending", updated_at: { $lt: new Date(now - 10 * 60_000) } }],
+    }).sort({ updated_at: 1 }).limit(10).toArray()).map((r) => ({ order_id: r.order_id, event: r.event as NotifyEvent }));
     for (const r of rows) {
       if (env.whatsappCloud.templates[r.event]) await notifyOrderEvent(r.order_id, r.event, { retry: true });
     }
@@ -190,10 +197,9 @@ export async function retryFailedNotifications(): Promise<number> {
 }
 
 export async function orderNotifications(orderId: string) {
-  return query<{ event: NotifyEvent; status: string; recipient: string | null; error: string | null; attempts: number; updatedAt: string }>(
-    `select event, status, recipient, error, attempts, updated_at as "updatedAt" from order_notifications where order_id = $1 order by created_at`,
-    [orderId],
-  );
+  return (await (await col("order_notifications")).find({ order_id: orderId }).sort({ created_at: 1 }).toArray()).map((n) => ({
+    event: n.event as NotifyEvent, status: n.status, recipient: n.recipient, error: n.error, attempts: n.attempts, updatedAt: n.updated_at,
+  }));
 }
 
 const TEMPLATE_ENV: Record<NotifyEvent, string> = {

@@ -1,159 +1,145 @@
 import "server-only";
-import { Pool, type PoolClient, type QueryResultRow } from "pg";
-import { attachDatabasePool } from "@vercel/functions";
+import { randomUUID } from "node:crypto";
+import { MongoClient, MongoServerError, type ClientSession, type Collection, type Db, type Document } from "mongodb";
 import { env } from "./env";
+import type { Collections } from "./schema";
+
+/**
+ * MongoDB access (replaces the earlier Postgres/Supabase pool).
+ *
+ * Every table of the old schema is one collection with the SAME field names (snake_case), so the
+ * mapping code and the data migration stay simple. Rows with a uuid primary key keep it as `_id`
+ * (a string); log tables (order_events, stock_movements, …) use an ObjectId `_id`.
+ *
+ * Multi-document changes (placing an order, cancelling, payments) run in a transaction (`tx`).
+ * MongoDB Atlas is always a replica set, so transactions are available there. Where the old code
+ * locked a row (`select … for update`) or took an advisory lock, `lockDoc` / `lockKey` write to the
+ * document inside the transaction: two transactions writing the same document conflict, and the
+ * driver retries the later one — the same serialisation the row lock gave.
+ */
 
 declare global {
-  var __fbPool: Pool | undefined;
+  var __fbMongo: Promise<MongoClient> | undefined;
 }
 
-function stripSslParams(raw: string) {
-  const [base, query = ""] = raw.split("?");
-  const kept = query.split("&").filter((kv) => kv && !/^(sslmode|supa)=/.test(kv));
-  return kept.length ? `${base}?${kept.join("&")}` : base!;
-}
-
-/**
- * TLS for the database. With DATABASE_CA_CERT (the PEM of Supabase's CA, from Supabase → Database →
- * SSL configuration; "\n" escapes allowed) the server certificate is VERIFIED. Without it, the
- * connection is still encrypted but not verified (the previous behaviour) — set the CA to close that.
- */
-export function databaseSsl(): { rejectUnauthorized: boolean; ca?: string } {
-  const ca = process.env.DATABASE_CA_CERT?.trim().replace(/\\n/g, "\n");
-  return ca ? { rejectUnauthorized: true, ca } : { rejectUnauthorized: false };
-}
-
-function createPool() {
-  const raw = env.databaseUrl;
-  const needsSsl = /supabase\.(co|com)|sslmode=require/.test(raw);
-  // Drop sslmode/supa query params: node-postgres would treat sslmode=require as full
-  // certificate verification and override the ssl option below.
-  const url = needsSsl ? stripSslParams(raw) : raw;
-  const p = new Pool({
-    connectionString: url,
-    // Small on purpose: every serverless instance has its own pool, and Supabase's pooler allows 200
-    // client connections in all (free plan). 3 per instance leaves room for a burst of instances.
-    max: Number(process.env.DB_POOL_MAX ?? 3),
-    ssl: needsSsl ? databaseSsl() : undefined,
-    // Serverless: the function can be frozen between requests and Supabase drops idle
-    // connections, so don't keep idle clients long, fail fast and keep sockets alive.
-    idleTimeoutMillis: 10_000,
-    connectionTimeoutMillis: 10_000,
-    keepAlive: true,
+function connect(): Promise<MongoClient> {
+  const client = new MongoClient(env.mongoUrl, {
+    // A small pool per server process; Atlas free/shared tiers allow ~500 connections in all.
+    maxPoolSize: Number(process.env.DB_POOL_MAX ?? 10),
+    serverSelectionTimeoutMS: 10_000,
+    connectTimeoutMS: 10_000,
+    retryWrites: true,
+    retryReads: true,
   });
-  // An idle client whose socket was closed by the server emits 'error' on the pool; without
-  // a listener that would crash the whole process. The client is discarded automatically.
-  p.on("error", (e) => console.error("[db] idle client error (discarded):", e.message));
-  return p;
+  return client.connect();
 }
 
-export const pool: Pool = globalThis.__fbPool ?? createPool();
-if (!env.isProd) globalThis.__fbPool = pool;
-// On Vercel, release idle clients before the function is suspended (no-op elsewhere).
-if (process.env.VERCEL) attachDatabasePool(pool);
+export function mongoClient(): Promise<MongoClient> {
+  if (!globalThis.__fbMongo) {
+    globalThis.__fbMongo = connect().catch((e) => {
+      // Don't cache a failed connection: the next request tries again.
+      globalThis.__fbMongo = undefined;
+      throw e;
+    });
+  }
+  return globalThis.__fbMongo;
+}
 
-/** Errors that mean the connection itself broke (not a problem with the SQL or the data). */
+export async function mongoDb(): Promise<Db> {
+  return (await mongoClient()).db(env.mongoDbName);
+}
+
+/** A typed collection of the app's database (see lib/schema.ts). */
+export async function col<K extends keyof Collections>(name: K): Promise<Collection<Collections[K]>> {
+  return (await mongoDb()).collection<Collections[K]>(name);
+}
+
+/** New uuid for documents that used a uuid primary key in Postgres. */
+export const newId = (): string => randomUUID();
+
+/** Errors that mean the connection itself broke (not a problem with the query or the data). */
 export function isConnectionError(e: unknown): boolean {
-  const err = e as { code?: string; message?: string } | null;
+  const err = e as { name?: string; message?: string } | null;
   if (!err) return false;
-  if (err.code && ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EPIPE", "57P01", "57P02", "57P03", "08000", "08003", "08006", "08001", "08004"].includes(err.code)) return true;
-  return isPoolFull(e) || /Connection terminated|connection timeout|Client has encountered a connection error|timeout exceeded when trying to connect|server closed the connection/i.test(err.message ?? "");
+  return /MongoNetwork|MongoServerSelection|MongoTopologyClosed|MongoNotConnected|PoolClearedError/.test(err.name ?? "")
+    || /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|connection .* closed|Server selection timed out/i.test(err.message ?? "");
 }
 
-/** The database's connection pooler is momentarily full (Supabase: "EMAXCONN max client connections reached"). */
-export function isPoolFull(e: unknown): boolean {
-  return /EMAXCONN|max client connections reached|too many clients already|remaining connection slots are reserved/i.test((e as { message?: string } | null)?.message ?? "");
+/** A unique index was violated (duplicate key). `index` narrows it to one index name. */
+export function isDuplicateKey(e: unknown, index?: string): boolean {
+  if (!(e instanceof MongoServerError) || e.code !== 11000) return false;
+  return index ? String(e.message).includes(index) : true;
 }
 
-/** A short random pause before retrying, so a burst of requests doesn't retry in lockstep. */
-const backoff = () => new Promise((r) => setTimeout(r, 200 + Math.floor(Math.random() * 400)));
-
-const READ_ONLY = /^\s*(select|with\s[\s\S]*?\)\s*select)\b/i;
-
-/**
- * Runs one statement. A read (SELECT) that fails because the connection dropped — e.g. a stale
- * socket after the serverless function was frozen — is retried once on a fresh connection.
- * Writes are never retried automatically, so nothing can be applied twice.
- */
-export async function query<T extends QueryResultRow = QueryResultRow>(text: string, params: unknown[] = []) {
-  try {
-    return (await pool.query<T>(text, params)).rows;
-  } catch (e) {
-    if (!isConnectionError(e) || !READ_ONLY.test(text)) throw e;
-    console.warn("[db] connection dropped during a read; retrying once:", (e as Error).message);
-    if (isPoolFull(e)) await backoff();
-    return (await pool.query<T>(text, params)).rows;
-  }
-}
-
-export async function queryOne<T extends QueryResultRow = QueryResultRow>(text: string, params: unknown[] = []) {
-  const rows = await query<T>(text, params);
-  return rows[0] ?? null;
-}
-
-/** Run fn in a transaction as the database owner (privileged server operations). */
-/** A client with an open transaction; a dead connection at this point (nothing ran yet) is replaced once. */
-async function begin(): Promise<PoolClient> {
-  for (let attempt = 0; ; attempt++) {
-    let client: PoolClient;
-    try {
-      client = await pool.connect();
-    } catch (e) {
-      // Nothing has run yet, so connecting again is always safe.
-      if (attempt > 0 || !isConnectionError(e)) throw e;
-      if (isPoolFull(e)) await backoff();
-      continue;
-    }
-    try {
-      await client.query("begin");
-      return client;
-    } catch (e) {
-      client.release(true);
-      if (attempt > 0 || !isConnectionError(e)) throw e;
-      if (isPoolFull(e)) await backoff();
-    }
-  }
-}
-
-export async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const client = await begin();
-  try {
-    const out = await fn(client);
-    await client.query("commit");
-    return out;
-  } catch (e) {
-    await client.query("rollback").catch(() => {});
-    throw e;
-  } finally {
-    client.release();
-  }
-}
-
-/**
- * Run fn as the given customer with row-level security enforced, exactly as a
- * request through Supabase's REST API would be (role `authenticated`, auth.uid() = userId).
- */
-export async function asUser<T>(userId: string, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  return tx(async (c) => {
-    await c.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: userId, role: "authenticated" })]);
-    await c.query("set local role authenticated");
-    return fn(c);
-  });
-}
-
-/** Reasons recorded in public.stock_movements (see migration 20261104000001). */
+/** Reasons recorded in stock_movements. */
 export type StockReason =
   | "order_placed" | "order_cancelled" | "hold_expired" | "late_payment" | "order_adjustment" | "admin_edit" | "payment_start_failed";
 
-/**
- * Label the stock changes made in this transaction for the stock movement history. Transaction-local
- * (set_config(..., true)), so it can't leak to another request sharing the pooled connection.
- * Must be called inside tx()/asUser(). Changes made without a label are still recorded ("unlabelled").
- */
-export async function labelStockChange(c: PoolClient, reason: StockReason, ids: { orderId?: string | null; actorId?: string | null } = {}) {
-  await c.query("select set_config('fb.stock_reason', $1, true), set_config('fb.order_id', $2, true), set_config('fb.actor', $3, true)", [
-    reason,
-    ids.orderId ?? "",
-    ids.actorId ?? "",
-  ]);
+/** An open transaction. `stock` labels the stock changes made in it (for the stock movement history). */
+export interface Tx {
+  session: ClientSession;
+  stock: { reason: StockReason | null; orderId: string | null; actorId: string | null };
 }
+
+/** Thrown inside tx() to make MongoDB retry the transaction (used by lock helpers). */
+const TX_OPTIONS = {
+  readConcern: { level: "snapshot" as const },
+  writeConcern: { w: "majority" as const },
+  readPreference: "primary" as const,
+};
+
+/**
+ * Runs fn in a transaction. MongoDB retries the whole function on a transient error or a write
+ * conflict (two transactions touched the same document), so fn must only change the database —
+ * send emails / notifications after tx() returns.
+ */
+export async function tx<T>(fn: (t: Tx) => Promise<T>): Promise<T> {
+  const client = await mongoClient();
+  const session = client.startSession();
+  try {
+    let out!: T;
+    await session.withTransaction(async () => {
+      const t: Tx = { session, stock: { reason: null, orderId: null, actorId: null } };
+      out = await fn(t);
+    }, TX_OPTIONS);
+    return out;
+  } finally {
+    await session.endSession();
+  }
+}
+
+/**
+ * Serialise transactions on a name (replaces pg_advisory_xact_lock): both write the same lock
+ * document, so the second one hits a write conflict and is retried after the first commits.
+ */
+export async function lockKey(t: Tx, key: string): Promise<void> {
+  const locks = await col("locks");
+  await locks.updateOne({ _id: key }, { $inc: { n: 1 }, $set: { at: new Date() } }, { upsert: true, session: t.session });
+}
+
+/** Lock one document for the rest of the transaction (replaces `select … for update`). */
+export async function lockDoc<K extends keyof Collections>(t: Tx, name: K, id: string): Promise<void> {
+  const c = (await mongoDb()).collection(name);
+  await c.updateOne({ _id: id } as Document, { $inc: { _lock: 1 } }, { session: t.session });
+}
+
+/**
+ * Label the stock changes made in this transaction for the stock movement history.
+ * Must be called inside tx(). Changes made without a label are still recorded ("unlabelled").
+ */
+export function labelStockChange(t: Tx, reason: StockReason, ids: { orderId?: string | null; actorId?: string | null } = {}) {
+  t.stock = { reason, orderId: ids.orderId ?? null, actorId: ids.actorId ?? null };
+}
+
+/** Strip Mongo's `_id` into `id` (uuid documents), so rows look like the old SQL rows. */
+export function row<T extends { _id: unknown }>(d: T): Omit<T, "_id" | "_lock"> & { id: T["_id"] } {
+  const { _id, _lock, ...rest } = d as T & { _lock?: unknown };
+  void _lock;
+  return { id: _id, ...rest } as Omit<T, "_id" | "_lock"> & { id: T["_id"] };
+}
+
+/** Escape user text for use inside a RegExp (case-insensitive exact matches on email etc.). */
+export const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Case-insensitive exact match (replaces `lower(x) = lower($1)`). */
+export const ciEquals = (s: string) => new RegExp(`^${escapeRegex(s)}$`, "i");

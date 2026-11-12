@@ -1,14 +1,12 @@
 import "server-only";
 import { emailIdentity } from "./account-identity";
-import type { PoolClient } from "pg";
 import {
   computeQuote, describeIssue, effectiveMinOrder, formatINR, MAX_QTY_PER_LINE,
   type CouponRule, type DeliveryArea, type PricedLineInput, type Quote, type QuoteResponse,
 } from "@freshbasket/shared";
-import { pool } from "./db";
+import { col, lockDoc, type Tx } from "./db";
 import { getArea, getDefaultMinOrder } from "./delivery";
-
-type Q = Pick<PoolClient, "query">;
+import { packLabelGrams } from "./stock";
 
 export interface QuoteContext {
   quote: Quote;
@@ -22,50 +20,66 @@ export interface QuoteContext {
 type VariantRow = {
   id: string; label: string; price: number; stock: number; active: boolean;
   product_id: string; product_name: string; product_active: boolean; image_url: string | null;
-  /** Product total for stock-by-weight products (pg bigint arrives as a string), else null. */
-  stock_grams: string | number | null; grams: number | null;
+  /** Product total for stock-by-weight products, else null. */
+  stock_grams: number | null; grams: number | null;
 };
-type CouponRow = {
-  id: string; code: string; kind: "percent" | "flat"; value: number; min_order: number; max_discount: number | null;
-  starts_at: Date | null; ends_at: Date | null; usage_limit: number | null; per_user_limit: number | null; used_count: number; active: boolean;
-  first_order_only?: boolean;
-};
+
+/** Packs with their product, category state and first photo (one query per collection). */
+export async function loadVariantRows(ids: string[], t?: Tx): Promise<VariantRow[]> {
+  if (!ids.length) return [];
+  const o = t ? { session: t.session } : undefined;
+  const vs = await (await col("product_variants")).find({ _id: { $in: ids } }, o).toArray();
+  const pIds = [...new Set(vs.map((v) => v.product_id))];
+  const ps = new Map((await (await col("products")).find({ _id: { $in: pIds } }, o).toArray()).map((p) => [p._id, p]));
+  const cats = new Map((await (await col("categories")).find({ _id: { $in: [...new Set([...ps.values()].map((p) => p.category_id))] } }, o).toArray()).map((c) => [c._id, c]));
+  const imgs = await firstImages(pIds, t);
+  const out: VariantRow[] = [];
+  for (const v of vs) {
+    const p = ps.get(v.product_id);
+    if (!p) continue;
+    const c = cats.get(p.category_id);
+    if (!c) continue;
+    out.push({
+      id: v._id, label: v.label, price: v.price, stock: v.stock, active: v.active, product_id: p._id, product_name: p.name,
+      product_active: p.active && c.active, image_url: imgs.get(p._id) ?? null,
+      stock_grams: p.stock_grams ?? null, grams: packLabelGrams(v.label),
+    });
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** First photo (lowest sort_order) of each product. */
+export async function firstImages(productIds: string[], t?: Tx): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!productIds.length) return out;
+  const rows = await (await col("product_images"))
+    .find({ product_id: { $in: productIds } }, { sort: { sort_order: 1, _id: 1 }, projection: { product_id: 1, url: 1 }, ...(t ? { session: t.session } : {}) })
+    .toArray();
+  for (const r of rows) if (!out.has(r.product_id)) out.set(r.product_id, r.url);
+  return out;
+}
 
 /**
  * Loads current prices/stock/coupon/delivery rules from the database and computes the
- * order total. With `lock: true` (inside a transaction) the variant and coupon rows are
- * locked FOR UPDATE so the values cannot change before the order is written.
+ * order total. With `lock: true` (inside a transaction) the products and coupon are locked so the
+ * values cannot change before the order is written.
  */
 export async function buildQuote(
   input: { items: { variantId: string; quantity: number }[]; couponCode?: string | null; pincode?: string | null },
-  opts: { userId?: string | null; db?: Q; lock?: boolean; deliveryRequired?: boolean } = {},
+  opts: { userId?: string | null; t?: Tx; lock?: boolean; deliveryRequired?: boolean } = {},
 ): Promise<QuoteContext> {
-  const db = opts.db ?? pool;
-  const lock = opts.lock ? "for update of v" : "";
+  const t = opts.t;
+  const o = t ? { session: t.session } : undefined;
   // Merge duplicate lines defensively.
   const qty = new Map<string, number>();
   for (const it of input.items) qty.set(it.variantId, (qty.get(it.variantId) ?? 0) + it.quantity);
-  const ids = [...qty.keys()].sort(); // consistent lock order avoids deadlocks
+  const ids = [...qty.keys()].sort();
 
-  // Lock order everywhere: products first, then their packs (take_stock / return_stock and the
-  // stock-by-weight triggers update a product's packs while holding the product row).
-  if (opts.lock && ids.length) {
-    await db.query(
-      `select p.id from products p where p.id in (select product_id from product_variants where id = any($1::uuid[])) order by p.id for update`,
-      [ids],
-    );
+  if (opts.lock && t && ids.length) {
+    const pIds = [...new Set((await (await col("product_variants")).find({ _id: { $in: ids } }, { ...o, projection: { product_id: 1 } }).toArray()).map((v) => v.product_id))].sort();
+    for (const pid of pIds) await lockDoc(t, "products", pid);
   }
-  const { rows: vrows } = ids.length
-    ? await db.query<VariantRow>(
-        `select v.id, v.label, v.price, v.stock, v.active, p.id as product_id, p.name as product_name,
-                p.stock_grams, pack_label_grams(v.label) as grams,
-                (p.active and c.active) as product_active,
-                (select url from product_images i where i.product_id = p.id order by sort_order limit 1) as image_url
-           from product_variants v join products p on p.id = v.product_id join categories c on c.id = p.category_id
-          where v.id = any($1::uuid[]) order by v.id ${lock}`,
-        [ids],
-      )
-    : { rows: [] as VariantRow[] };
+  const vrows = await loadVariantRows(ids, t);
   const byId = new Map(vrows.map((r) => [r.id, r]));
 
   // Stock by weight: several pack sizes of one product share its total grams. Each line may use
@@ -77,13 +91,13 @@ export async function buildQuote(
   const sellable = (r: VariantRow) => r.active && r.product_active && Number.isInteger(qty.get(r.id)) && qty.get(r.id)! >= 1 && qty.get(r.id)! <= MAX_QTY_PER_LINE;
   const gramsInBasket = new Map<string, number>();
   for (const r of vrows) {
-    if (sellable(r) && r.stock_grams !== null && r.stock_grams !== undefined && r.grams) {
+    if (sellable(r) && r.stock_grams !== null && r.grams) {
       gramsInBasket.set(r.product_id, (gramsInBasket.get(r.product_id) ?? 0) + qty.get(r.id)! * r.grams);
     }
   }
   const linesPerProduct = new Map<string, number>();
   for (const r of vrows) if (sellable(r)) linesPerProduct.set(r.product_id, (linesPerProduct.get(r.product_id) ?? 0) + 1);
-  const isShared = (r: VariantRow) => r.stock_grams !== null && r.stock_grams !== undefined && Boolean(r.grams);
+  const isShared = (r: VariantRow) => r.stock_grams !== null && Boolean(r.grams);
   const available = (r: VariantRow): number => {
     if (!isShared(r)) return r.stock;
     const others = (gramsInBasket.get(r.product_id) ?? 0) - (sellable(r) ? qty.get(r.id)! * r.grams! : 0);
@@ -102,38 +116,32 @@ export async function buildQuote(
   let couponId: string | null = null;
   const code = input.couponCode?.trim().toUpperCase() || null;
   if (code) {
-    const { rows } = await db.query<CouponRow>(`select * from coupons where code = $1 ${opts.lock ? "for update" : ""}`, [code]);
-    const c = rows[0];
+    const coupons = await col("coupons");
+    let found = await coupons.findOne({ code }, o);
+    if (found && opts.lock && t) {
+      await lockDoc(t, "coupons", found._id);
+      found = await coupons.findOne({ _id: found._id }, o);
+    }
+    const c = found ? { ...found, id: found._id } : null;
     if (c) {
       // A deleted account's coupon history follows its email to a new account (see deleteAccount).
       let past: { had_orders: boolean; coupon_uses: Record<string, number> } | null = null;
       if (opts.userId && (c.first_order_only || c.per_user_limit !== null)) {
-        const { rows: e } = await db.query<{ email: string | null }>("select email from profiles where id = $1", [opts.userId]);
-        const identity = emailIdentity(e[0]?.email);
+        const e = await (await col("profiles")).findOne({ _id: opts.userId }, { ...o, projection: { email: 1 } });
+        const identity = emailIdentity(e?.email);
         if (identity) {
-          const { rows: d } = await db.query<{ had_orders: boolean; coupon_uses: Record<string, number> }>(
-            "select had_orders, coupon_uses from deleted_account_identities where identity = $1",
-            [identity],
-          );
-          past = d[0] ?? null;
+          past = await (await col("deleted_account_identities")).findOne({ _id: identity }, o);
         }
       }
       let usedByUser = Number(past?.coupon_uses?.[c.id] ?? 0);
       if (opts.userId && c.per_user_limit !== null) {
-        const { rows: u } = await db.query<{ n: string }>(
-          "select count(*) as n from coupon_redemptions where coupon_id = $1 and user_id = $2",
-          [c.id, opts.userId],
-        );
-        usedByUser += Number(u[0]?.n ?? 0);
+        usedByUser += await (await col("coupon_redemptions")).countDocuments({ coupon_id: c.id, user_id: opts.userId }, o);
       }
       // First-order coupons: count the customer's earlier orders that weren't cancelled.
       let isFirstOrder: boolean | null = null;
       if (c.first_order_only && opts.userId) {
-        const { rows: o } = await db.query<{ n: string }>(
-          "select count(*) as n from orders where user_id = $1 and status <> 'cancelled'",
-          [opts.userId],
-        );
-        isFirstOrder = Number(o[0]?.n ?? 0) === 0 && !past?.had_orders;
+        const n = await (await col("orders")).countDocuments({ user_id: opts.userId, status: { $ne: "cancelled" } }, o);
+        isFirstOrder = n === 0 && !past?.had_orders;
       }
       couponId = c.id;
       coupon = {
@@ -145,8 +153,8 @@ export async function buildQuote(
     }
   }
 
-  const area = input.pincode ? await getArea(input.pincode, db) : null;
-  const globalMin = await getDefaultMinOrder(db);
+  const area = input.pincode ? await getArea(input.pincode, t) : null;
+  const globalMin = await getDefaultMinOrder(t);
 
   const quote = computeQuote({
     lines,

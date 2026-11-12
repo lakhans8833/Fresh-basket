@@ -1,115 +1,110 @@
 import "server-only";
 import type { z } from "zod";
 import type { adminCouponSchema, adminDeliveryAreaSchema, adminSettingsSchema, adminSlotSchema } from "@freshbasket/shared";
-import { query, queryOne } from "../db";
-import { CACHE_TAGS, invalidate } from "../cache";
-import { HttpError, notFound } from "../http";
+import { col, newId } from "../db";
+import { notFound } from "../http";
+import type { StoreSettingsDoc } from "../schema";
+
+async function save<K extends "delivery_areas" | "delivery_slots" | "coupons">(name: K, id: string | null, fields: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  const c = (await col(name)) as unknown as import("mongodb").Collection<{ _id: string }>;
+  if (id) {
+    const r = await c.updateOne({ _id: id }, { $set: fields });
+    if (!r.matchedCount) throw notFound();
+    return { id };
+  }
+  const nid = newId();
+  await c.insertOne({ _id: nid, ...fields, ...extra });
+  return { id: nid };
+}
 
 /* Delivery areas */
-export const adminListAreas = () =>
-  query(`select id, pincode, area_name as "areaName", city, fee, free_above as "freeAbove", min_order as "minOrder", active from delivery_areas order by city, pincode`);
+export const adminListAreas = async () =>
+  (await (await col("delivery_areas")).find({}).sort({ city: 1, pincode: 1 }).toArray()).map((a) => ({
+    id: a._id, pincode: a.pincode, areaName: a.area_name, city: a.city, fee: a.fee, freeAbove: a.free_above, minOrder: a.min_order, active: a.active,
+  }));
 
 export async function adminSaveArea(id: string | null, d: z.output<typeof adminDeliveryAreaSchema>) {
-  const p = [d.pincode, d.areaName, d.city, d.fee, d.freeAbove ?? null, d.minOrder, d.active];
-  if (id) {
-    const r = await queryOne("update delivery_areas set pincode=$1, area_name=$2, city=$3, fee=$4, free_above=$5, min_order=$6, active=$7 where id=$8 returning id", [...p, id]);
-    if (!r) throw notFound();
-    return r;
-  }
-  return queryOne("insert into delivery_areas (pincode, area_name, city, fee, free_above, min_order, active) values ($1,$2,$3,$4,$5,$6,$7) returning id", p);
+  return save("delivery_areas", id, { pincode: d.pincode, area_name: d.areaName, city: d.city, fee: d.fee, free_above: d.freeAbove ?? null, min_order: d.minOrder, active: d.active });
 }
-export const adminDeleteArea = (id: string) => query("delete from delivery_areas where id = $1", [id]);
+export const adminDeleteArea = async (id: string) => (await col("delivery_areas")).deleteOne({ _id: id });
 
 /* Slots */
-export const adminListSlots = () =>
-  query(`select id, label, to_char(start_time,'HH24:MI') as "startTime", to_char(end_time,'HH24:MI') as "endTime", cutoff_minutes as "cutoffMinutes",
-                capacity, sort_order as "sortOrder", active from delivery_slots order by sort_order, start_time`);
+const hhmm = (t: string) => t.slice(0, 5);
+export const adminListSlots = async () =>
+  (await (await col("delivery_slots")).find({}).sort({ sort_order: 1, start_time: 1 }).toArray()).map((s) => ({
+    id: s._id, label: s.label, startTime: hhmm(s.start_time), endTime: hhmm(s.end_time), cutoffMinutes: s.cutoff_minutes,
+    capacity: s.capacity, sortOrder: s.sort_order, active: s.active,
+  }));
 
 export async function adminSaveSlot(id: string | null, d: z.output<typeof adminSlotSchema>) {
-  const p = [d.label, d.startTime, d.endTime, d.cutoffMinutes, d.capacity, d.sortOrder, d.active];
-  if (id) {
-    const r = await queryOne("update delivery_slots set label=$1, start_time=$2, end_time=$3, cutoff_minutes=$4, capacity=$5, sort_order=$6, active=$7 where id=$8 returning id", [...p, id]);
-    if (!r) throw notFound();
-    return r;
-  }
-  return queryOne("insert into delivery_slots (label, start_time, end_time, cutoff_minutes, capacity, sort_order, active) values ($1,$2,$3,$4,$5,$6,$7) returning id", p);
+  return save("delivery_slots", id, {
+    label: d.label, start_time: hhmm(d.startTime).padStart(5, "0"), end_time: hhmm(d.endTime).padStart(5, "0"), cutoff_minutes: d.cutoffMinutes,
+    capacity: d.capacity, sort_order: d.sortOrder, active: d.active,
+  });
 }
 /** Slots referenced by orders are kept (orders store a label snapshot); we just deactivate. */
 export async function adminDeleteSlot(id: string) {
-  const r = await queryOne<{ n: number }>("select count(*)::int as n from orders where slot_id = $1", [id]);
-  if ((r?.n ?? 0) > 0) return query("update delivery_slots set active = false where id = $1", [id]);
-  return query("delete from delivery_slots where id = $1", [id]);
+  const n = await (await col("orders")).countDocuments({ slot_id: id });
+  const slots = await col("delivery_slots");
+  if (n > 0) return slots.updateOne({ _id: id }, { $set: { active: false } });
+  return slots.deleteOne({ _id: id });
 }
 
 /* Coupons */
-export const adminListCoupons = () =>
-  query(`select id, code, description, kind, value, min_order as "minOrder", max_discount as "maxDiscount", starts_at as "startsAt",
-                ends_at as "endsAt", usage_limit as "usageLimit", per_user_limit as "perUserLimit", first_order_only as "firstOrderOnly", used_count as "usedCount", active
-           from coupons order by created_at desc`);
+export const adminListCoupons = async () =>
+  (await (await col("coupons")).find({}).sort({ created_at: -1 }).toArray()).map((c) => ({
+    id: c._id, code: c.code, description: c.description, kind: c.kind, value: c.value, minOrder: c.min_order, maxDiscount: c.max_discount,
+    startsAt: c.starts_at, endsAt: c.ends_at, usageLimit: c.usage_limit, perUserLimit: c.per_user_limit, firstOrderOnly: c.first_order_only,
+    usedCount: c.used_count, active: c.active,
+  }));
 
 export async function adminSaveCoupon(id: string | null, d: z.output<typeof adminCouponSchema>) {
-  const p = [d.code, d.description ?? null, d.kind, d.value, d.minOrder, d.maxDiscount ?? null, d.startsAt || null, d.endsAt || null, d.usageLimit ?? null, d.perUserLimit ?? null, d.active, d.firstOrderOnly ?? false];
-  if (id) {
-    const r = await queryOne(
-      "update coupons set code=$1, description=$2, kind=$3, value=$4, min_order=$5, max_discount=$6, starts_at=$7, ends_at=$8, usage_limit=$9, per_user_limit=$10, active=$11, first_order_only=$12 where id=$13 returning id",
-      [...p, id],
-    );
-    if (!r) throw notFound();
-    return r;
-  }
-  return queryOne(
-    "insert into coupons (code, description, kind, value, min_order, max_discount, starts_at, ends_at, usage_limit, per_user_limit, active, first_order_only) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id",
-    p,
+  return save(
+    "coupons",
+    id,
+    {
+      code: d.code, description: d.description ?? null, kind: d.kind, value: d.value, min_order: d.minOrder, max_discount: d.maxDiscount ?? null,
+      starts_at: d.startsAt ? new Date(d.startsAt) : null, ends_at: d.endsAt ? new Date(d.endsAt) : null, usage_limit: d.usageLimit ?? null,
+      per_user_limit: d.perUserLimit ?? null, active: d.active, first_order_only: d.firstOrderOnly ?? false,
+    },
+    { used_count: 0, created_at: new Date() },
   );
 }
 export async function adminDeleteCoupon(id: string) {
-  const r = await queryOne<{ n: number }>("select count(*)::int as n from orders where coupon_id = $1", [id]);
-  if ((r?.n ?? 0) > 0) return query("update coupons set active = false where id = $1", [id]);
-  return query("delete from coupons where id = $1", [id]);
+  const n = await (await col("orders")).countDocuments({ coupon_id: id });
+  const coupons = await col("coupons");
+  if (n > 0) return coupons.updateOne({ _id: id }, { $set: { active: false } });
+  return coupons.deleteOne({ _id: id });
 }
 
 /* Settings */
 export async function adminSaveSettings(d: z.output<typeof adminSettingsSchema>) {
-  await query(
-    `insert into store_settings (id, store_name, tagline, logo_url, support_phone, support_email, whatsapp, address, support_hours,
-        instagram_url, facebook_url, youtube_url, x_url, cod_enabled, default_min_order, slot_days_ahead, announcement)
-     values (true,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-     on conflict (id) do update set store_name=excluded.store_name, tagline=excluded.tagline, logo_url=excluded.logo_url,
-        support_phone=excluded.support_phone, support_email=excluded.support_email, whatsapp=excluded.whatsapp, address=excluded.address,
-        support_hours=excluded.support_hours, instagram_url=excluded.instagram_url, facebook_url=excluded.facebook_url,
-        youtube_url=excluded.youtube_url, x_url=excluded.x_url, cod_enabled=excluded.cod_enabled,
-        default_min_order=excluded.default_min_order, slot_days_ahead=excluded.slot_days_ahead, announcement=excluded.announcement`,
-    [
-      d.storeName, d.tagline, d.logoUrl || null, d.supportPhone || null, d.supportEmail || null, d.whatsapp || null, d.address || null,
-      d.supportHours || null, d.instagram, d.facebook, d.youtube, d.x, d.codEnabled, d.defaultMinOrder, d.slotDaysAhead, d.announcement || null,
-    ],
-  );
+  const set: Partial<StoreSettingsDoc> = {
+    store_name: d.storeName, tagline: d.tagline, logo_url: d.logoUrl || null, support_phone: d.supportPhone || null, support_email: d.supportEmail || null,
+    whatsapp: d.whatsapp || null, address: d.address || null, support_hours: d.supportHours || null, instagram_url: d.instagram,
+    facebook_url: d.facebook, youtube_url: d.youtube, x_url: d.x, cod_enabled: d.codEnabled, default_min_order: d.defaultMinOrder,
+    slot_days_ahead: d.slotDaysAhead, announcement: d.announcement || null, updated_at: new Date(),
+  };
   // UPI details: only touched when the request includes them (older admin screens don't send them).
-  const upi: [string, string | null | undefined][] = [["upi_id", d.upiId], ["upi_payee_name", d.upiPayeeName], ["upi_qr_url", d.upiQrUrl]];
-  for (const [col, val] of upi) {
-    if (val === undefined) continue;
-    await query(`update store_settings set ${col} = $1 where id`, [val?.trim() ? val.trim() : null]);
-  }
+  const t = (x: string | null | undefined) => (x?.trim() ? x.trim() : null);
+  if (d.upiId !== undefined) set.upi_id = t(d.upiId);
+  if (d.upiPayeeName !== undefined) set.upi_payee_name = t(d.upiPayeeName);
+  if (d.upiQrUrl !== undefined) set.upi_qr_url = t(d.upiQrUrl);
   if (d.legal) {
-    const v = (x: string | null | undefined) => (x?.trim() ? x.trim() : null);
     const l = d.legal;
-    await query(
-      `update store_settings set legal_name = $1, legal_address = $2, legal_registration = $3, grievance_officer = $4,
-         grievance_email = $5, legal_jurisdiction = $6, policies_updated = $7::date where id`,
-      [v(l.name), v(l.address), v(l.registration), v(l.grievanceOfficer), v(l.grievanceEmail), v(l.jurisdiction), v(l.updated)],
-    ).catch((e: { code?: string }) => {
-      // The other settings are already saved; only the legal columns are missing (migration not applied yet).
-      // route() only refreshes cached settings on success — do it here so the shop shows what was saved.
-      invalidate(CACHE_TAGS.settings);
-      if (e.code === "42703") throw new HttpError(503, "Your other settings were saved, but the legal details need a database update first — redeploy the site, then save again.");
-      throw e;
+    Object.assign(set, {
+      legal_name: t(l.name), legal_address: t(l.address), legal_registration: t(l.registration), grievance_officer: t(l.grievanceOfficer),
+      grievance_email: t(l.grievanceEmail), legal_jurisdiction: t(l.jurisdiction), policies_updated: t(l.updated)?.slice(0, 10) ?? null,
     });
   }
+  await (await col("store_settings")).updateOne({ _id: "store" }, { $set: set }, { upsert: true });
 }
 
 /* Messages & subscribers */
-export const adminListMessages = () =>
-  query(`select id, name, email, phone, order_number as "orderNumber", message, status, created_at as "createdAt" from support_messages order by created_at desc limit 200`);
-export const adminSetMessageStatus = (id: string, status: "open" | "closed") =>
-  query("update support_messages set status = $2 where id = $1", [id, status]);
-export const adminSubscriberCount = async () => (await queryOne<{ n: number }>("select count(*)::int as n from newsletter_subscribers"))?.n ?? 0;
+export const adminListMessages = async () =>
+  (await (await col("support_messages")).find({}).sort({ created_at: -1 }).limit(200).toArray()).map((m) => ({
+    id: m._id, name: m.name, email: m.email, phone: m.phone, orderNumber: m.order_number, message: m.message, status: m.status, createdAt: m.created_at,
+  }));
+export const adminSetMessageStatus = async (id: string, status: "open" | "closed") =>
+  (await col("support_messages")).updateOne({ _id: id }, { $set: { status } });
+export const adminSubscriberCount = async () => (await col("newsletter_subscribers")).countDocuments({});

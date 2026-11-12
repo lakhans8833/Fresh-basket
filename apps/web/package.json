@@ -4,13 +4,14 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/site-images.mjs && next dev",
-    "build": "node scripts/migrate.mjs && node scripts/site-images.mjs && next build",
+    "build": "node scripts/mongo-setup.mjs && node scripts/site-images.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:migrate": "node scripts/migrate.mjs",
-    "images": "node scripts/site-images.mjs"
+    "images": "node scripts/site-images.mjs",
+    "db:setup": "node scripts/mongo-setup.mjs",
+    "db:import-supabase": "node scripts/import-from-supabase.mjs"
   },
   "dependencies": {
     "@fontsource-variable/caveat": "^5.3.0",
@@ -18,10 +19,10 @@
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/poppins": "^5.3.0",
     "@freshbasket/shared": "*",
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.117.3",
     "@vercel/functions": "^3.10.1",
+    "bcryptjs": "^3.0.3",
     "lucide-react": "^1.56.0",
+    "mongodb": "^6.22.0",
     "next": "16.4.2",
     "nodemailer": "10.1.7",
     "pg": "^8.23.1",

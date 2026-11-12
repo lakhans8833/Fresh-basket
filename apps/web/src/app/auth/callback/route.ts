@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
-import type { EmailOtpType } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
-import { supabaseServerClient } from "@/lib/auth";
+import { confirmEmail, consumeRecoveryToken, issueSession, SESSION_COOKIE, sessionCookieOptions } from "@/lib/accounts";
 import { safeNextPath } from "@/lib/safe-next";
 import { RECOVERY_COOKIE, RECOVERY_TTL_SECONDS, recoveryToken } from "@/lib/tokens";
 import { BRAND_NAME } from "@freshbasket/shared";
 
-const OTP_TYPES: EmailOtpType[] = ["signup", "invite", "magiclink", "recovery", "email_change", "email"];
+/** Email links this store sends: password reset only (sign-in and sign-up use codes). */
+type EmailOtpType = "recovery";
+const OTP_TYPES: EmailOtpType[] = ["recovery"];
 
 /** Where a failed email link lands: the sign-in page with a reason it can explain. */
 function loginErrorUrl(origin: string, reason: "expired" | "link" | "device", next?: string | null) {
@@ -17,14 +18,12 @@ function loginErrorUrl(origin: string, reason: "expired" | "link" | "device", ne
 }
 
 /**
- * Supabase Auth email links (confirm sign-up, magic link, password reset) land here.
+ * Password-reset email links land here.
  * - `?token_hash=…&type=…` (recommended email templates): verified on the server, so the link works on
  *   ANY device or browser — e.g. opened from the Gmail app on a phone. S-21 (login CSRF): a GET only shows
  *   a "Continue signing in?" page; the token is verified when that page's form POSTs back from this site.
  *   Otherwise anyone could send a victim THEIR OWN sign-in link (or embed it in an <img>) and silently sign
  *   the victim's browser into the attacker's account. (Bonus: mail scanners that open links no longer use them up.)
- * - `?code=…` (default templates, PKCE): works only in the browser that asked for the email, so it can't
- *   be planted on someone else — still handled on GET.
  * - `?error=…&error_code=otp_expired` (link already used or too old): explained on the sign-in page.
  */
 export async function GET(req: Request) {
@@ -32,7 +31,7 @@ export async function GET(req: Request) {
   const sp = url.searchParams;
   const type = sp.get("type") as EmailOtpType | null;
   const tokenHash = sp.get("token_hash");
-  if (tokenHash && type && OTP_TYPES.includes(type) && !(sp.get("error_code") ?? sp.get("error")) && env.auth.mode === "supabase") {
+  if (tokenHash && type && OTP_TYPES.includes(type) && !(sp.get("error_code") ?? sp.get("error")) && env.auth.mode === "accounts") {
     const next = sp.get("next") ?? (type === "recovery" ? "/reset-password" : null);
     return confirmPage({ tokenHash, type, next: next ? safeNextPath(next) : null });
   }
@@ -116,23 +115,17 @@ async function handle(url: URL, p: { type: EmailOtpType | null; next: string | n
   if (errorCode) {
     return NextResponse.redirect(loginErrorUrl(url.origin, /expired/i.test(errorCode) ? "expired" : "link", next));
   }
-  if (env.auth.mode !== "supabase") return NextResponse.redirect(loginErrorUrl(url.origin, "link", next));
+  if (env.auth.mode !== "accounts") return NextResponse.redirect(loginErrorUrl(url.origin, "link", next));
 
-  const sb = await supabaseServerClient();
   if (tokenHash && type && OTP_TYPES.includes(type)) {
-    const { data, error } = await sb.auth.verifyOtp({ type, token_hash: tokenHash });
-    if (!error) return success(data.user?.id);
-    console.warn("[auth/callback] verifyOtp failed:", error.code ?? error.message);
-    return NextResponse.redirect(loginErrorUrl(url.origin, /expired|invalid/i.test(`${error.code} ${error.message}`) ? "expired" : "link", next));
+    const user = await consumeRecoveryToken(tokenHash).catch(() => null);
+    if (!user) return NextResponse.redirect(loginErrorUrl(url.origin, "expired", next));
+    // The link proves the inbox owner: the email counts as confirmed, and this browser is signed in.
+    if (!user.email_confirmed_at) await confirmEmail(user._id);
+    const res = success(user._id);
+    res.cookies.set(SESSION_COOKIE, await issueSession(user), sessionCookieOptions(url.protocol === "https:"));
+    return res;
   }
-
-  if (code) {
-    const { data, error } = await sb.auth.exchangeCodeForSession(code);
-    if (!error) return success(data.user?.id);
-    console.warn("[auth/callback] code exchange failed:", error.code ?? error.message);
-    // PKCE: the link was opened in a different browser/app than the one that asked for it.
-    const device = /verifier|pkce/i.test(`${error.code} ${error.message}`);
-    return NextResponse.redirect(loginErrorUrl(url.origin, device ? "device" : /expired/i.test(`${error.code} ${error.message}`) ? "expired" : "link", next));
-  }
+  if (code) return NextResponse.redirect(loginErrorUrl(url.origin, "link", next));
   return NextResponse.redirect(loginErrorUrl(url.origin, "link", next));
 }

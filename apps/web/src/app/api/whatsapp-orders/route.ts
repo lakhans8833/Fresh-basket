@@ -2,7 +2,7 @@ import { buildWhatsAppOrderUrl, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL, UNAV
 import { clientIp, HttpError, json, parseBody, rateLimit, rateLimitCount, route } from "@/lib/http";
 import { getSession } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { queryOne } from "@/lib/db";
+import { col } from "@/lib/db";
 import { placeWhatsAppOrder } from "@/lib/orders";
 import { getSettings } from "@/lib/settings";
 import { resolveWhatsAppNumber } from "@/config/store";
@@ -38,7 +38,7 @@ export const POST = route(async (req) => {
     !session &&
     (await rateLimitCount(dayKey)) >= GUEST_WA_ORDERS_PER_DAY &&
     // A retry of an order already placed still gets that order back.
-    !(await queryOne("select 1 from orders where user_id is null and address->>'phone' = $1 and idempotency_key = $2", [input.customer.phone, input.idempotencyKey]))
+    !(await (await col("orders")).findOne({ user_id: null, "address.phone": input.customer.phone, idempotency_key: input.idempotencyKey }, { projection: { _id: 1 } }))
   ) {
     throw new HttpError(429, "Too many WhatsApp orders from this network today. Please sign in to order, or call the store.", "RATE_LIMITED");
   }

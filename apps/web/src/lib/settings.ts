@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { BRAND_NAME, type StoreSettings } from "@freshbasket/shared";
-import { queryOne } from "./db";
+import { col } from "./db";
 import { env } from "./env";
 import { resolveWhatsAppNumber } from "@/config/store";
 import { CACHE_TAGS, cached } from "./cache";
@@ -57,7 +57,7 @@ export const getSettings = cache(async (): Promise<StoreSettings> => {
 
 /** Store settings row, cached across requests (dropped when Admin → Settings is saved). Throws on DB errors. */
 const loadSettings = cached("settings-v2", [CACHE_TAGS.settings], 600, async (): Promise<StoreSettings | null> => {
-  const r = await queryOne<Row>("select * from store_settings where id");
+  const r: Row | null = await (await col("store_settings")).findOne({ _id: "store" });
   if (!r) return null;
   return {
     ...DEFAULT_SETTINGS,

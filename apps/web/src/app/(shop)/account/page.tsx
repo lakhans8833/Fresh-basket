@@ -25,7 +25,7 @@ export default async function AccountPage() {
         <h2 id="profile-heading" className="text-2xl font-semibold text-forest-900">Profile</h2>
         <p className="mt-1 text-sm text-muted">Your name and mobile number are used for delivery updates.</p>
         <ProfileForm profile={profile} />
-        {env.auth.mode === "supabase" ? (
+        {env.auth.mode === "accounts" ? (
           <p className="mt-4 text-sm">
             <Link href="/reset-password?from=account" className="font-semibold text-leaf-600 underline underline-offset-4 hover:text-forest-800">Change password</Link>
           </p>

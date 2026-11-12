@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
-import { query } from "@/lib/db";
+import { col } from "@/lib/db";
+import { firstImages } from "@/lib/quote";
 import { storeConfig } from "@/config/store";
 
 export const dynamic = "force-dynamic";
@@ -22,13 +23,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = storeConfig.siteUrl;
   const out: MetadataRoute.Sitemap = STATIC.map((s) => ({ url: `${base}${s.path}`, changeFrequency: s.changeFrequency, priority: s.priority }));
   try {
-    const cats = await query<{ slug: string }>("select slug from categories where active order by sort_order");
-    const products = await query<{ slug: string; updated_at: Date; image: string | null }>(
-      `select p.slug, p.updated_at, (select url from product_images i where i.product_id = p.id order by sort_order limit 1) as image
-         from products p join categories c on c.id = p.category_id
-        where p.active and c.active and exists (select 1 from product_variants v where v.product_id = p.id and v.active)
-        order by p.name`,
-    );
+    const catDocs = await (await col("categories")).find({ active: true }).sort({ sort_order: 1 }).toArray();
+    const cats = catDocs.map((c) => ({ slug: c.slug }));
+    const activeCats = new Set(catDocs.map((c) => c._id));
+    const withPacks = new Set(await (await col("product_variants")).distinct("product_id", { active: true }));
+    const prods = (await (await col("products")).find({ active: true }).sort({ name: 1 }).toArray()).filter((p) => activeCats.has(p.category_id) && withPacks.has(p._id));
+    const imgs = await firstImages(prods.map((p) => p._id));
+    const products = prods.map((p) => ({ slug: p.slug, updated_at: p.updated_at, image: imgs.get(p._id) ?? null }));
     for (const c of cats) out.push({ url: `${base}/category/${c.slug}`, changeFrequency: "daily", priority: 0.8 });
     for (const p of products) {
       out.push({

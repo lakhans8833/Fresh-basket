@@ -1,7 +1,8 @@
 import "server-only";
 import type { Order, PlaceOrderResponse } from "@freshbasket/shared";
 import { randomUUID } from "node:crypto";
-import { labelStockChange, query, tx } from "../db";
+import { col, labelStockChange, lockDoc, tx } from "../db";
+import { cancelOrderTx } from "../stock";
 import { env } from "../env";
 import { payToken, trackToken } from "../tokens";
 import { createRazorpayOrder } from "./razorpay";
@@ -67,22 +68,20 @@ const WAIT_MS = 25_000;
 async function ensureRazorpayOrder(orderId: string, cancelOnFailure = true): Promise<string | null> {
   const token = randomUUID();
   const deadline = Date.now() + WAIT_MS;
-  let cur: { status: string; payment_status: string; razorpay_order_id: string | null; total: number; order_number: string } | undefined;
+  const orders = await col("orders");
+  let cur: { status: string; payment_status: string; razorpay_order_id: string | null; total: number; order_number: string } | null = null;
   for (;;) {
-    cur = (await query<NonNullable<typeof cur>>(
-      "select status, payment_status, razorpay_order_id, total, order_number from orders where id = $1",
-      [orderId],
-    ))[0];
+    cur = await orders.findOne({ _id: orderId }, { projection: { status: 1, payment_status: 1, razorpay_order_id: 1, total: 1, order_number: 1 } });
     if (!cur || cur.status !== "pending_payment" || cur.payment_status !== "pending") return null;
     if (cur.razorpay_order_id) return cur.razorpay_order_id; // reuse
-    const claimed = await query<{ id: string }>(
-      `update orders set payment_prep_token = $2, payment_prep_at = now()
-        where id = $1 and status = 'pending_payment' and payment_status = 'pending' and razorpay_order_id is null
-          and (payment_prep_token is null or payment_prep_at < now() - make_interval(secs => $3))
-        returning id`,
-      [orderId, token, CLAIM_STALE_SECONDS],
+    const claimed = await orders.updateOne(
+      {
+        _id: orderId, status: "pending_payment", payment_status: "pending", razorpay_order_id: null,
+        $or: [{ payment_prep_token: null }, { payment_prep_at: { $lt: new Date(Date.now() - CLAIM_STALE_SECONDS * 1000) } }],
+      },
+      { $set: { payment_prep_token: token, payment_prep_at: new Date() } },
     );
-    if (claimed[0]) break;
+    if (claimed.modifiedCount === 1) break;
     if (Date.now() > deadline) throw new HttpError(503, "Your payment is still being prepared. Please try again in a moment.");
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -95,45 +94,35 @@ async function ensureRazorpayOrder(orderId: string, cancelOnFailure = true): Pro
   }
 
   if (created) {
-    const saved = await query<{ id: string }>(
-      `update orders set razorpay_order_id = $2, payment_prep_token = null, payment_prep_at = null
-        where id = $1 and payment_prep_token = $3 and razorpay_order_id is null
-          and status = 'pending_payment' and payment_status = 'pending'
-        returning razorpay_order_id as id`,
-      [orderId, created.id, token],
+    const saved = await orders.updateOne(
+      { _id: orderId, payment_prep_token: token, razorpay_order_id: null, status: "pending_payment", payment_status: "pending" },
+      { $set: { razorpay_order_id: created.id, payment_prep_token: null, payment_prep_at: null } },
     );
-    if (saved[0]) return saved[0].id;
+    if (saved.modifiedCount === 1) return created.id;
     // Paid/cancelled meanwhile, or (after a very slow call) another request took over: use what's saved.
-    const again = (await query<{ id: string | null; status: string; payment_status: string }>(
-      "select razorpay_order_id as id, status, payment_status from orders where id = $1",
-      [orderId],
-    ))[0];
-    return again?.status === "pending_payment" && again.payment_status === "pending" ? (again.id ?? null) : null;
+    const again = await orders.findOne({ _id: orderId }, { projection: { razorpay_order_id: 1, status: 1, payment_status: 1 } });
+    return again?.status === "pending_payment" && again.payment_status === "pending" ? (again.razorpay_order_id ?? null) : null;
   }
 
   if (!cancelOnFailure) {
     // Give the claim back (only if it's still ours) so the next attempt can start straight away.
-    await query("update orders set payment_prep_token = null, payment_prep_at = null where id = $1 and payment_prep_token = $2", [orderId, token]);
+    await orders.updateOne({ _id: orderId, payment_prep_token: token }, { $set: { payment_prep_token: null, payment_prep_at: null } });
     throw new HttpError(503, "We couldn't reach the payment service just now. Please try again in a moment.");
   }
 
-  // Failure / timeout: decide under the row lock, in one transaction with the cancellation.
-  const outcome = await tx<"cancelled" | "not_ours" | { id: string | null }>(async (c) => {
-    const locked = (
-      await c.query<{ status: string; payment_status: string; razorpay_order_id: string | null; token: string | null; captured: boolean }>(
-        `select o.status, o.payment_status, o.razorpay_order_id, o.payment_prep_token as token,
-                exists (select 1 from payments p where p.order_id = o.id and p.status = 'captured') as captured
-           from orders o where o.id = $1 for update`,
-        [orderId],
-      )
-    ).rows[0];
+  // Failure / timeout: decide under the order lock, in one transaction with the cancellation.
+  const outcome = await tx<"cancelled" | "not_ours" | { id: string | null }>(async (t) => {
+    const so = { session: t.session };
+    await lockDoc(t, "orders", orderId);
+    const locked = await orders.findOne({ _id: orderId }, so);
     // Paid or cancelled meanwhile (e.g. the webhook arrived): nothing left to prepare, no error.
     if (!locked || locked.status !== "pending_payment" || locked.payment_status !== "pending") return { id: null };
     if (locked.razorpay_order_id) return { id: locked.razorpay_order_id }; // someone else succeeded
-    if (locked.token !== token || locked.captured) return "not_ours";
-    await c.query("update orders set payment_prep_token = null, payment_prep_at = null where id = $1", [orderId]);
-    await labelStockChange(c, "payment_start_failed", { orderId });
-    await c.query("select cancel_order($1, 'system', 'Could not start online payment')", [orderId]);
+    const captured = (await (await col("payments")).countDocuments({ order_id: orderId, status: "captured" }, so)) > 0;
+    if (locked.payment_prep_token !== token || captured) return "not_ours";
+    await orders.updateOne({ _id: orderId }, { $set: { payment_prep_token: null, payment_prep_at: null } }, so);
+    labelStockChange(t, "payment_start_failed", { orderId });
+    await cancelOrderTx(t, orderId, "system", "Could not start online payment");
     return "cancelled";
   });
   if (outcome === "cancelled") {

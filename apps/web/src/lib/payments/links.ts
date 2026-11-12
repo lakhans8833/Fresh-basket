@@ -1,6 +1,6 @@
 import "server-only";
 import type { Order } from "@freshbasket/shared";
-import { queryOne } from "../db";
+import { col } from "../db";
 import { env } from "../env";
 import { HttpError } from "../http";
 import { cancelOrder } from "../orders";
@@ -14,37 +14,38 @@ import { trackUrlFor } from "./start";
  */
 export async function ensurePaymentLink(order: Order): Promise<string | null> {
   if (order.paymentMethod !== "razorpay_link" || order.status !== "pending_payment" || order.paymentStatus !== "pending") return null;
-  const stored = await queryOne<{ url: string | null; expires: Date | null }>(
-    "select razorpay_payment_link_url as url, reservation_expires_at as expires from orders where id = $1",
-    [order.id],
-  );
+  const orders = await col("orders");
+  const doc = await orders.findOne({ _id: order.id }, { projection: { razorpay_payment_link_url: 1, reservation_expires_at: 1 } });
+  const stored = doc ? { url: doc.razorpay_payment_link_url, expires: doc.reservation_expires_at } : null;
   if (stored?.url) return stored.url;
   if (env.payments.online !== "razorpay") throw new HttpError(503, "Online payment links aren't configured.");
 
   // Only one request creates the link: claim it with a placeholder id (a retry or double tap waits for
-  // the first one instead of creating a second link or cancelling the order). The claim time comes from
-  // the database clock; a claim older than a minute is from a request that died and can be taken over.
-  const claimed = await queryOne<{ claim: string }>(
-    `update orders
-        set razorpay_payment_link_id = 'creating:' || (extract(epoch from clock_timestamp()) * 1000)::bigint || ':' || id
-      where id = $1 and status = 'pending_payment' and payment_status = 'pending' and razorpay_payment_link_url is null
-        and (razorpay_payment_link_id is null
-             or (case when razorpay_payment_link_id ~ '^creating:[0-9]+:'
-                      then split_part(razorpay_payment_link_id, ':', 2)::bigint end)
-                < (extract(epoch from clock_timestamp()) * 1000)::bigint - 60000)
-      returning razorpay_payment_link_id as claim`,
-    [order.id],
+  // the first one instead of creating a second link or cancelling the order). A claim older than a minute
+  // is from a request that died and can be taken over.
+  const nowMs = Date.now();
+  const claim = `creating:${nowMs}:${order.id}`;
+  const current = await orders.findOne({ _id: order.id }, { projection: { razorpay_payment_link_id: 1 } });
+  const stale = (() => {
+    const m = /^creating:(\d+):/.exec(current?.razorpay_payment_link_id ?? "");
+    return m ? Number(m[1]) < nowMs - 60_000 : false;
+  })();
+  const claimed = await orders.updateOne(
+    {
+      _id: order.id, status: "pending_payment", payment_status: "pending", razorpay_payment_link_url: null,
+      razorpay_payment_link_id: current?.razorpay_payment_link_id === undefined || current?.razorpay_payment_link_id === null ? null : stale ? current.razorpay_payment_link_id : "__never__",
+    },
+    { $set: { razorpay_payment_link_id: claim } },
   );
-  if (!claimed) {
+  if (claimed.modifiedCount !== 1) {
     for (let i = 0; i < 20; i++) {
       await new Promise((r) => setTimeout(r, 1000));
-      const s2 = await queryOne<{ url: string | null; status: string }>("select razorpay_payment_link_url as url, status from orders where id = $1", [order.id]);
-      if (s2?.url) return s2.url;
+      const s2 = await orders.findOne({ _id: order.id }, { projection: { razorpay_payment_link_url: 1, status: 1 } });
+      if (s2?.razorpay_payment_link_url) return s2.razorpay_payment_link_url;
       if (s2?.status !== "pending_payment") break;
     }
     throw new HttpError(503, "Your payment link is still being created. Please try again in a moment.");
   }
-  const claim = claimed.claim;
 
   // The link expires with the stock hold (Razorpay needs at least 15 minutes from now).
   const expireBy = Math.max(
@@ -69,15 +70,14 @@ export async function ensurePaymentLink(order: Order): Promise<string | null> {
     await cancelOrder(order.id, "system", "Could not create the payment link");
     throw new HttpError(502, "We couldn't create the payment link. Your order was cancelled — please try again or choose another payment method.", "ORDER_CANCELLED");
   }
-  const saved = await queryOne<{ id: string }>(
-    `update orders set razorpay_payment_link_id = $2, razorpay_payment_link_url = $3
-      where id = $1 and razorpay_payment_link_id = $4 and status = 'pending_payment' returning id`,
-    [order.id, link.id, link.short_url, claim],
+  const saved = await orders.updateOne(
+    { _id: order.id, razorpay_payment_link_id: claim, status: "pending_payment" },
+    { $set: { razorpay_payment_link_id: link.id, razorpay_payment_link_url: link.short_url } },
   );
-  if (!saved) {
+  if (saved.modifiedCount !== 1) {
     // The order was cancelled (or expired) while the link was being created: switch the new link off.
     await cancelPaymentLinkAtRazorpay(link.id).catch((e) => console.error("[razorpay] cancel orphan link failed", link.id, e));
     return null;
   }
-  return (await queryOne<{ url: string | null }>("select razorpay_payment_link_url as url from orders where id = $1", [order.id]))?.url ?? null;
+  return (await orders.findOne({ _id: order.id }, { projection: { razorpay_payment_link_url: 1 } }))?.razorpay_payment_link_url ?? null;
 }

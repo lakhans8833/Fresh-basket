@@ -1,5 +1,5 @@
 import "server-only";
-import { query, queryOne, tx } from "./db";
+import { col, lockDoc, newId, tx } from "./db";
 import { conflict, forbidden, notFound } from "./http";
 
 export type ReviewStatus = "pending" | "approved" | "hidden";
@@ -25,36 +25,28 @@ const iso = (d: Date | string) => new Date(d).toISOString();
 
 /** Approved reviews of a product (newest first) with the real average and count. */
 export async function getProductReviews(productId: string, limit = 30): Promise<ReviewSummary> {
+  const reviews = await col("product_reviews");
   const [agg, rows] = await Promise.all([
-    queryOne<{ avg: string | null; n: number }>(
-      "select round(avg(rating)::numeric, 1)::text as avg, count(*)::int as n from product_reviews where product_id = $1 and status = 'approved'",
-      [productId],
-    ),
-    query<{ id: string; rating: number; comment: string | null; full_name: string | null; created_at: Date }>(
-      `select r.id, r.rating, r.comment, p.full_name, r.created_at
-         from product_reviews r join profiles p on p.id = r.user_id
-        where r.product_id = $1 and r.status = 'approved'
-        order by r.created_at desc limit $2`,
-      [productId, limit],
-    ),
+    reviews.aggregate<{ avg: number; n: number }>([{ $match: { product_id: productId, status: "approved" } }, { $group: { _id: null, avg: { $avg: "$rating" }, n: { $sum: 1 } } }]).toArray(),
+    reviews.find({ product_id: productId, status: "approved" }).sort({ created_at: -1 }).limit(limit).toArray(),
   ]);
-  const count = agg?.n ?? 0;
+  const names = new Map((await (await col("profiles")).find({ _id: { $in: rows.map((r) => r.user_id) } }, { projection: { full_name: 1 } }).toArray()).map((p) => [p._id, p.full_name]));
+  const count = agg[0]?.n ?? 0;
   return {
-    average: count > 0 && agg?.avg ? Number(agg.avg) : null,
+    average: count > 0 ? Math.round(agg[0]!.avg * 10) / 10 : null,
     count,
-    reviews: rows.map((r) => ({ id: r.id, rating: r.rating, comment: r.comment, author: firstName(r.full_name), createdAt: iso(r.created_at) })),
+    // Reviews whose account was deleted are left out (as the old inner join did).
+    reviews: rows.filter((r) => names.has(r.user_id)).map((r) => ({ id: r._id, rating: r.rating, comment: r.comment, author: firstName(names.get(r.user_id) ?? null), createdAt: iso(r.created_at) })),
   };
 }
 
 /** The customer's most recent DELIVERED order that contains this product, if any. */
-async function deliveredOrderWith(userId: string, productId: string) {
-  return queryOne<{ id: string }>(
-    `select o.id from orders o
-      where o.user_id = $1 and o.status = 'delivered'
-        and exists (select 1 from order_items i where i.order_id = o.id and i.product_id = $2)
-      order by o.created_at desc limit 1`,
-    [userId, productId],
-  );
+async function deliveredOrderWith(userId: string, productId: string): Promise<{ id: string } | null> {
+  const delivered = await (await col("orders")).find({ user_id: userId, status: "delivered" }, { projection: { _id: 1 } }).sort({ created_at: -1 }).toArray();
+  if (!delivered.length) return null;
+  const withIt = new Set((await (await col("order_items")).find({ order_id: { $in: delivered.map((o) => o._id) }, product_id: productId }, { projection: { order_id: 1 } }).toArray()).map((i) => i.order_id));
+  const o = delivered.find((d) => withIt.has(d._id));
+  return o ? { id: o._id } : null;
 }
 
 export interface ReviewEligibility {
@@ -67,35 +59,43 @@ export interface ReviewEligibility {
 export async function reviewEligibility(userId: string, productId: string): Promise<ReviewEligibility> {
   const [order, mine] = await Promise.all([
     deliveredOrderWith(userId, productId),
-    queryOne<{ rating: number; comment: string | null; status: ReviewStatus }>(
-      "select rating, comment, status from product_reviews where product_id = $1 and user_id = $2",
-      [productId, userId],
-    ),
+    (await col("product_reviews")).findOne({ product_id: productId, user_id: userId }, { projection: { rating: 1, comment: 1, status: 1 } }),
   ]);
   return {
     canReview: Boolean(order),
     reason: order ? null : "You can review this after an order with it has been delivered to you.",
-    mine,
+    mine: mine ? { rating: mine.rating, comment: mine.comment, status: mine.status } : null,
   };
 }
 
 /** Create or update the customer's review. Only after a delivered order; goes back to "pending" for approval. */
 export async function submitReview(userId: string, productId: string, rating: number, comment: string | null) {
-  const product = await queryOne<{ id: string }>("select id from products where id = $1", [productId]);
+  const product = await (await col("products")).findOne({ _id: productId }, { projection: { _id: 1 } });
   if (!product) throw notFound("Product not found.");
   const order = await deliveredOrderWith(userId, productId);
   if (!order) throw forbidden("You can review this after an order with it has been delivered to you.");
-  const r = await queryOne<{ id: string; status: ReviewStatus }>(
-    `insert into product_reviews (product_id, user_id, order_id, rating, comment)
-     values ($1, $2, $3, $4, $5)
-     on conflict (product_id, user_id) do update
-       set rating = excluded.rating, comment = excluded.comment, order_id = excluded.order_id,
-           -- a review the store hid stays hidden when edited (it doesn't re-enter the approval queue)
-           status = case when product_reviews.status = 'hidden' then 'hidden' else 'pending' end, updated_at = now()
-     returning id, status`,
-    [productId, userId, order.id, rating, comment?.trim() ? comment.trim() : null],
-  );
-  return r!;
+  const reviews = await col("product_reviews");
+  const text = comment?.trim() ? comment.trim() : null;
+  const now = new Date();
+  const cur = await reviews.findOne({ product_id: productId, user_id: userId });
+  if (cur) {
+    // A review the store hid stays hidden when edited (it doesn't re-enter the approval queue).
+    const status = cur.status === "hidden" ? "hidden" : "pending";
+    await reviews.updateOne({ _id: cur._id }, { $set: { rating, comment: text, order_id: order.id, status, updated_at: now } });
+    return { id: cur._id, status };
+  }
+  const id = newId();
+  try {
+    await reviews.insertOne({ _id: id, product_id: productId, user_id: userId, order_id: order.id, rating, comment: text, status: "pending", created_at: now, updated_at: now });
+  } catch (e) {
+    // Two submits at once: the other one created it — update that one instead.
+    const again = await reviews.findOne({ product_id: productId, user_id: userId });
+    if (!again) throw e;
+    const status = again.status === "hidden" ? "hidden" : "pending";
+    await reviews.updateOne({ _id: again._id }, { $set: { rating, comment: text, order_id: order.id, status, updated_at: now } });
+    return { id: again._id, status: status as ReviewStatus };
+  }
+  return { id, status: "pending" as ReviewStatus };
 }
 
 export interface AdminReview {
@@ -113,50 +113,43 @@ export interface AdminReview {
 }
 
 export async function adminListReviews(status?: string | null): Promise<AdminReview[]> {
-  const params: unknown[] = [];
-  let where = "";
-  if (status === "pending" || status === "approved" || status === "hidden") {
-    params.push(status);
-    where = "where r.status = $1";
-  }
-  const rows = await query<{
-    id: string; rating: number; comment: string | null; status: ReviewStatus; created_at: Date; updated_at: Date;
-    product_name: string; product_slug: string; full_name: string | null; email: string | null; order_number: string | null;
-  }>(
-    `select r.id, r.rating, r.comment, r.status, r.created_at, r.updated_at, p.name as product_name, p.slug as product_slug,
-            pr.full_name, pr.email, o.order_number
-       from product_reviews r
-       join products p on p.id = r.product_id
-       join profiles pr on pr.id = r.user_id
-       left join orders o on o.id = r.order_id
-       ${where}
-      order by (r.status = 'pending') desc, r.updated_at desc
-      limit 300`,
-    params,
-  );
-  return rows.map((r) => ({
-    id: r.id, rating: r.rating, comment: r.comment, status: r.status, createdAt: iso(r.created_at), updatedAt: iso(r.updated_at),
-    productName: r.product_name, productSlug: r.product_slug, customerName: r.full_name, customerEmail: r.email, orderNumber: r.order_number,
-  }));
+  const filter = status === "pending" || status === "approved" || status === "hidden" ? { status } : {};
+  const rows = await (await col("product_reviews")).aggregate<{
+    _id: string; rating: number; comment: string | null; status: ReviewStatus; created_at: Date; updated_at: Date; product_id: string; user_id: string; order_id: string;
+  }>([
+    { $match: filter },
+    { $addFields: { _pending: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } } },
+    { $sort: { _pending: -1, updated_at: -1 } },
+    { $limit: 300 },
+  ]).toArray();
+  const products = new Map((await (await col("products")).find({ _id: { $in: rows.map((r) => r.product_id) } }, { projection: { name: 1, slug: 1 } }).toArray()).map((p) => [p._id, p]));
+  const people = new Map((await (await col("profiles")).find({ _id: { $in: rows.map((r) => r.user_id) } }, { projection: { full_name: 1, email: 1 } }).toArray()).map((p) => [p._id, p]));
+  const orders = new Map((await (await col("orders")).find({ _id: { $in: rows.map((r) => r.order_id) } }, { projection: { order_number: 1 } }).toArray()).map((o) => [o._id, o.order_number]));
+  return rows
+    .filter((r) => products.has(r.product_id) && people.has(r.user_id))
+    .map((r) => ({
+      id: r._id, rating: r.rating, comment: r.comment, status: r.status, createdAt: iso(r.created_at), updatedAt: iso(r.updated_at),
+      productName: products.get(r.product_id)!.name, productSlug: products.get(r.product_id)!.slug,
+      customerName: people.get(r.user_id)!.full_name, customerEmail: people.get(r.user_id)!.email, orderNumber: orders.get(r.order_id) ?? null,
+    }));
 }
 
 export async function adminSetReviewStatus(id: string, status: ReviewStatus, seenUpdatedAt?: string) {
-  return tx(async (c) => {
-    const cur = await c.query<{ updated_at: Date }>("select updated_at from product_reviews where id = $1 for update", [id]);
-    if (!cur.rows[0]) throw notFound("Review not found.");
+  return tx(async (t) => {
+    const reviews = await col("product_reviews");
+    await lockDoc(t, "product_reviews", id);
+    const cur = await reviews.findOne({ _id: id }, { session: t.session });
+    if (!cur) throw notFound("Review not found.");
     // Compare at millisecond precision (the admin page received an ISO string).
-    if (seenUpdatedAt && cur.rows[0].updated_at.getTime() !== new Date(seenUpdatedAt).getTime()) {
+    if (seenUpdatedAt && cur.updated_at.getTime() !== new Date(seenUpdatedAt).getTime()) {
       throw conflict("The customer changed this review just now. Please read the new text and try again.");
     }
-    const { rows } = await c.query<{ id: string; updated_at: Date }>(
-      "update product_reviews set status = $2, updated_at = now() where id = $1 returning id, updated_at",
-      [id, status],
-    );
-    if (!rows[0]) throw notFound("Review not found.");
-    return { id, status, updatedAt: iso(rows[0].updated_at) };
+    const updatedAt = new Date();
+    await reviews.updateOne({ _id: id }, { $set: { status, updated_at: updatedAt } }, { session: t.session });
+    return { id, status, updatedAt: iso(updatedAt) };
   });
 }
 
 export async function pendingReviewCount(): Promise<number> {
-  return (await queryOne<{ n: number }>("select count(*)::int as n from product_reviews where status = 'pending'"))?.n ?? 0;
+  return (await col("product_reviews")).countDocuments({ status: "pending" });
 }

@@ -1,0 +1,1254 @@
+{
+ "store_settings": [
+  {
+   "_id": "store",
+   "store_name": "Rams Fresh Basket",
+   "tagline": "Fresh Vegetables, Healthy Life",
+   "logo_url": null,
+   "support_phone": null,
+   "support_email": null,
+   "whatsapp": null,
+   "address": null,
+   "support_hours": null,
+   "instagram_url": null,
+   "facebook_url": null,
+   "youtube_url": null,
+   "x_url": null,
+   "cod_enabled": true,
+   "default_min_order": 9900,
+   "slot_days_ahead": 3,
+   "announcement": null,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.956Z"
+   },
+   "upi_id": null,
+   "upi_payee_name": null,
+   "upi_qr_url": null,
+   "legal_name": null,
+   "legal_address": null,
+   "legal_registration": null,
+   "grievance_officer": null,
+   "grievance_email": null,
+   "legal_jurisdiction": null,
+   "policies_updated": null
+  }
+ ],
+ "categories": [
+  {
+   "_id": "1d966594-341e-4713-a506-21985f073a56",
+   "slug": "everyday",
+   "name": "Daily Vegetables",
+   "description": "Everyday kitchen staples",
+   "image_url": "/images/dev/cat-daily.jpg",
+   "sort_order": 1,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   }
+  },
+  {
+   "_id": "02c735df-5d90-477d-9c44-1189bd0cabe7",
+   "slug": "leafy-greens",
+   "name": "Leafy Greens",
+   "description": "Fresh greens and herbs",
+   "image_url": "/images/dev/cat-leafy.jpg",
+   "sort_order": 2,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   }
+  },
+  {
+   "_id": "7ff1081e-874c-45b8-964c-9b4ed089f1ba",
+   "slug": "roots",
+   "name": "Root Vegetables",
+   "description": "Carrots, potatoes, beetroot and more",
+   "image_url": "/images/dev/cat-roots.jpg",
+   "sort_order": 3,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   }
+  },
+  {
+   "_id": "eec6ef43-7908-4021-8e63-ceb7a5401392",
+   "slug": "gourds",
+   "name": "Gourds & squashes",
+   "description": "Pumpkin, cucumber and gourds",
+   "image_url": "/images/dev/cat-seasonal.jpg",
+   "sort_order": 4,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   }
+  }
+ ],
+ "products": [
+  {
+   "_id": "c794c9dc-c7e8-4988-9113-c0151f56b412",
+   "slug": "tomato",
+   "name": "Tomato",
+   "category_id": "1d966594-341e-4713-a506-21985f073a56",
+   "description": "Firm, red tomatoes for curries, salads and chutneys. Sold by weight; individual pieces vary in size.",
+   "highlights": [
+    "Sold by weight",
+    "Store at room temperature"
+   ],
+   "seasonal": false,
+   "featured": true,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 50000,
+   "nutrition": null
+  },
+  {
+   "_id": "62daa0c0-1a2e-4869-b85c-270650450bf1",
+   "slug": "carrot",
+   "name": "Carrot",
+   "category_id": "7ff1081e-874c-45b8-964c-9b4ed089f1ba",
+   "description": "Crunchy orange carrots for salads, halwa and stir-fries.",
+   "highlights": [
+    "Sold by weight",
+    "Refrigerate after delivery"
+   ],
+   "seasonal": true,
+   "featured": true,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 30000,
+   "nutrition": null
+  },
+  {
+   "_id": "2e46cae0-2e3e-4351-97ea-973d8239c4cb",
+   "slug": "broccoli",
+   "name": "Broccoli",
+   "category_id": "1d966594-341e-4713-a506-21985f073a56",
+   "description": "Green broccoli heads for stir-fries, soups and steaming.",
+   "highlights": [
+    "Sold by weight",
+    "Refrigerate after delivery"
+   ],
+   "seasonal": true,
+   "featured": true,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 12500,
+   "nutrition": null
+  },
+  {
+   "_id": "4e28b9ba-366c-4b4b-b830-cacb234023c5",
+   "slug": "potato",
+   "name": "Potato",
+   "category_id": "7ff1081e-874c-45b8-964c-9b4ed089f1ba",
+   "description": "All-purpose potatoes for sabzi, fries and parathas.",
+   "highlights": [
+    "Sold by weight",
+    "Store in a cool, dark place"
+   ],
+   "seasonal": false,
+   "featured": true,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 80000,
+   "nutrition": null
+  },
+  {
+   "_id": "05dc13d9-ef64-44f9-ae0f-fe3b5aaa2022",
+   "slug": "onion",
+   "name": "Onion",
+   "category_id": "1d966594-341e-4713-a506-21985f073a56",
+   "description": "Everyday red onions.",
+   "highlights": [
+    "Sold by weight"
+   ],
+   "seasonal": false,
+   "featured": false,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 120000,
+   "nutrition": null
+  },
+  {
+   "_id": "85358ca6-45ba-491b-be2a-bd8a0323002a",
+   "slug": "spinach",
+   "name": "Spinach (Palak)",
+   "category_id": "02c735df-5d90-477d-9c44-1189bd0cabe7",
+   "description": "Fresh palak leaves, sold by the bunch weight.",
+   "highlights": [
+    "Wash before use"
+   ],
+   "seasonal": true,
+   "featured": false,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 1000,
+   "nutrition": null
+  },
+  {
+   "_id": "803abc13-ab7e-4021-872d-f007d1d76e5b",
+   "slug": "coriander",
+   "name": "Coriander",
+   "category_id": "02c735df-5d90-477d-9c44-1189bd0cabe7",
+   "description": "Coriander leaves for garnish and chutney.",
+   "highlights": [
+    "Wash before use"
+   ],
+   "seasonal": false,
+   "featured": false,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 4000,
+   "nutrition": null
+  },
+  {
+   "_id": "e3e4d027-f577-42ca-bd3a-9d260b5932b6",
+   "slug": "pumpkin",
+   "name": "Pumpkin",
+   "category_id": "eec6ef43-7908-4021-8e63-ceb7a5401392",
+   "description": "Cut pumpkin pieces for sabzi and soups.",
+   "highlights": [
+    "Sold by weight"
+   ],
+   "seasonal": true,
+   "featured": false,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 15000,
+   "nutrition": null
+  },
+  {
+   "_id": "341b9b28-4b7b-40fd-89ee-79a398428e12",
+   "slug": "cucumber",
+   "name": "Cucumber",
+   "category_id": "eec6ef43-7908-4021-8e63-ceb7a5401392",
+   "description": "Cucumbers for salads and raita.",
+   "highlights": [
+    "Sold by weight"
+   ],
+   "seasonal": false,
+   "featured": false,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 22500,
+   "nutrition": null
+  },
+  {
+   "_id": "a1b73aa5-17f9-41c3-a459-f8b3485b1102",
+   "slug": "capsicum",
+   "name": "Capsicum (Green)",
+   "category_id": "1d966594-341e-4713-a506-21985f073a56",
+   "description": "Green bell peppers.",
+   "highlights": [
+    "Sold by weight"
+   ],
+   "seasonal": false,
+   "featured": false,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 0,
+   "nutrition": null
+  },
+  {
+   "_id": "c1aa8c3a-48ed-4255-b3cd-15f027c35913",
+   "slug": "ladies-finger",
+   "name": "Ladies finger (Bhindi)",
+   "category_id": "1d966594-341e-4713-a506-21985f073a56",
+   "description": "Tender bhindi for fry and curry.",
+   "highlights": [
+    "Sold by weight"
+   ],
+   "seasonal": false,
+   "featured": false,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 10000,
+   "nutrition": null
+  },
+  {
+   "_id": "21466e23-c5b0-4788-895f-f337aa9a8616",
+   "slug": "beetroot",
+   "name": "Beetroot",
+   "category_id": "7ff1081e-874c-45b8-964c-9b4ed089f1ba",
+   "description": "Beetroot for salads, juices and poriyal.",
+   "highlights": [
+    "Sold by weight"
+   ],
+   "seasonal": false,
+   "featured": false,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.958Z"
+   },
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "storage_tips": null,
+   "shelf_life": null,
+   "origin": null,
+   "stock_grams": 15000,
+   "nutrition": null
+  }
+ ],
+ "product_images": [
+  {
+   "_id": "553b2dee-79b3-4748-98fe-23fa20cb46d2",
+   "product_id": "c794c9dc-c7e8-4988-9113-c0151f56b412",
+   "url": "/images/dev/tomato-closeup.jpg",
+   "alt": "Tomatoes, one cut in half",
+   "sort_order": 1
+  },
+  {
+   "_id": "ab8f944b-965a-4fa8-b0de-bf1afcef2429",
+   "product_id": "c794c9dc-c7e8-4988-9113-c0151f56b412",
+   "url": "/images/dev/tomato-white.jpg",
+   "alt": "Fresh red tomatoes",
+   "sort_order": 0
+  },
+  {
+   "_id": "a8f9bd0b-88ee-40e0-a9a0-7e8a2fe7381a",
+   "product_id": "62daa0c0-1a2e-4869-b85c-270650450bf1",
+   "url": "/images/dev/carrot-white.jpg",
+   "alt": "Orange carrots with green tops",
+   "sort_order": 0
+  },
+  {
+   "_id": "6bc12879-1898-40bc-aa7a-c4dd233a5023",
+   "product_id": "2e46cae0-2e3e-4351-97ea-973d8239c4cb",
+   "url": "/images/dev/broccoli.jpg",
+   "alt": "A head of broccoli",
+   "sort_order": 0
+  },
+  {
+   "_id": "97fd108a-c2db-4163-90fa-6f9d5cd7416b",
+   "product_id": "4e28b9ba-366c-4b4b-b830-cacb234023c5",
+   "url": "/images/dev/potato-white.jpg",
+   "alt": "Potatoes",
+   "sort_order": 0
+  },
+  {
+   "_id": "fccac636-19cc-49e1-b25d-de4ea66439cc",
+   "product_id": "05dc13d9-ef64-44f9-ae0f-fe3b5aaa2022",
+   "url": "/images/dev/onion.jpg",
+   "alt": "Red onions, one cut in half",
+   "sort_order": 0
+  },
+  {
+   "_id": "a27120ba-684c-4a97-8a4a-f04738ec3583",
+   "product_id": "85358ca6-45ba-491b-be2a-bd8a0323002a",
+   "url": "/images/dev/spinach.jpg",
+   "alt": "A bunch of fresh spinach (palak)",
+   "sort_order": 0
+  },
+  {
+   "_id": "9f7d16c8-c998-4b6a-be54-7c77be8d6b6a",
+   "product_id": "803abc13-ab7e-4021-872d-f007d1d76e5b",
+   "url": "/images/dev/coriander.jpg",
+   "alt": "A bunch of fresh coriander (dhaniya)",
+   "sort_order": 0
+  }
+ ],
+ "product_variants": [
+  {
+   "_id": "283a76c7-c4fd-40c5-82c2-f42133c73750",
+   "product_id": "803abc13-ab7e-4021-872d-f007d1d76e5b",
+   "label": "100 g",
+   "price": 1500,
+   "mrp": null,
+   "stock": 40,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.966Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "dc5481c5-8f50-4d15-ab53-27ed5e189a36",
+   "product_id": "05dc13d9-ef64-44f9-ae0f-fe3b5aaa2022",
+   "label": "2 kg",
+   "price": 9200,
+   "mrp": null,
+   "stock": 60,
+   "sort_order": 4,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "81bbf151-1c09-4628-a4ed-99d1b1594644",
+   "product_id": "05dc13d9-ef64-44f9-ae0f-fe3b5aaa2022",
+   "label": "1 kg",
+   "price": 4800,
+   "mrp": null,
+   "stock": 120,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "93ca0118-5d46-4245-b902-b3232e5e6fff",
+   "product_id": "05dc13d9-ef64-44f9-ae0f-fe3b5aaa2022",
+   "label": "100 g",
+   "price": 500,
+   "mrp": null,
+   "stock": 1200,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "8bd9809d-a22b-4e57-878b-9715f8b6060c",
+   "product_id": "05dc13d9-ef64-44f9-ae0f-fe3b5aaa2022",
+   "label": "250 g",
+   "price": 1300,
+   "mrp": null,
+   "stock": 480,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "31b9b451-d960-42da-b40d-7ef06f6a72fc",
+   "product_id": "05dc13d9-ef64-44f9-ae0f-fe3b5aaa2022",
+   "label": "500 g",
+   "price": 2600,
+   "mrp": null,
+   "stock": 240,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "149028cf-bfea-4166-9c97-7803274419f7",
+   "product_id": "21466e23-c5b0-4788-895f-f337aa9a8616",
+   "label": "1 kg",
+   "price": 7000,
+   "mrp": null,
+   "stock": 15,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "107226a4-13f5-435c-bed4-8d20048eab52",
+   "product_id": "21466e23-c5b0-4788-895f-f337aa9a8616",
+   "label": "500 g",
+   "price": 3500,
+   "mrp": null,
+   "stock": 30,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "efeeaa78-1aa0-4a36-af64-45fe6d074957",
+   "product_id": "21466e23-c5b0-4788-895f-f337aa9a8616",
+   "label": "100 g",
+   "price": 700,
+   "mrp": null,
+   "stock": 150,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "74036292-849a-4395-8f15-6d818b7d9a6b",
+   "product_id": "21466e23-c5b0-4788-895f-f337aa9a8616",
+   "label": "250 g",
+   "price": 1800,
+   "mrp": null,
+   "stock": 60,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "10e214aa-f8f2-47ec-bbd7-9d42358153bf",
+   "product_id": "2e46cae0-2e3e-4351-97ea-973d8239c4cb",
+   "label": "1 kg",
+   "price": 17800,
+   "mrp": null,
+   "stock": 12,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "b4698dc7-ac2e-4cd3-95f5-9a02027d017b",
+   "product_id": "2e46cae0-2e3e-4351-97ea-973d8239c4cb",
+   "label": "500 g",
+   "price": 8900,
+   "mrp": null,
+   "stock": 25,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "bdc52be7-2863-4776-a429-4eb7a4577c88",
+   "product_id": "2e46cae0-2e3e-4351-97ea-973d8239c4cb",
+   "label": "100 g",
+   "price": 1800,
+   "mrp": null,
+   "stock": 125,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "21faa92a-f5ba-4634-8b59-62baba32f6df",
+   "product_id": "2e46cae0-2e3e-4351-97ea-973d8239c4cb",
+   "label": "250 g",
+   "price": 4500,
+   "mrp": null,
+   "stock": 50,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "3c70f9d8-c65f-4014-bb2c-e38b2a18f895",
+   "product_id": "341b9b28-4b7b-40fd-89ee-79a398428e12",
+   "label": "1 kg",
+   "price": 6000,
+   "mrp": null,
+   "stock": 22,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "384b45d4-5dad-48dc-9301-ddb13d60633f",
+   "product_id": "341b9b28-4b7b-40fd-89ee-79a398428e12",
+   "label": "500 g",
+   "price": 3000,
+   "mrp": null,
+   "stock": 45,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "04c240e4-20e1-427d-9fae-b9c47a5b6aff",
+   "product_id": "341b9b28-4b7b-40fd-89ee-79a398428e12",
+   "label": "100 g",
+   "price": 600,
+   "mrp": null,
+   "stock": 225,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "5a39bb10-188f-4b45-81d0-83e4c40dda7a",
+   "product_id": "341b9b28-4b7b-40fd-89ee-79a398428e12",
+   "label": "250 g",
+   "price": 1500,
+   "mrp": null,
+   "stock": 90,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "1610b04a-3fa3-42bf-b834-ace5348ab864",
+   "product_id": "4e28b9ba-366c-4b4b-b830-cacb234023c5",
+   "label": "2 kg",
+   "price": 13500,
+   "mrp": null,
+   "stock": 40,
+   "sort_order": 4,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "8deb1ea4-c0be-4028-8bd4-03d517f8103f",
+   "product_id": "4e28b9ba-366c-4b4b-b830-cacb234023c5",
+   "label": "1 kg",
+   "price": 7000,
+   "mrp": null,
+   "stock": 80,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "1d32536b-7f18-4a8f-a77d-ad13bcdc0258",
+   "product_id": "4e28b9ba-366c-4b4b-b830-cacb234023c5",
+   "label": "500 g",
+   "price": 3800,
+   "mrp": null,
+   "stock": 160,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "0aac9956-0b01-410e-aabb-b6ec2b75e5ef",
+   "product_id": "4e28b9ba-366c-4b4b-b830-cacb234023c5",
+   "label": "100 g",
+   "price": 800,
+   "mrp": null,
+   "stock": 800,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "98c44954-77cf-4769-bbf8-dcc33faee1dc",
+   "product_id": "4e28b9ba-366c-4b4b-b830-cacb234023c5",
+   "label": "250 g",
+   "price": 2000,
+   "mrp": null,
+   "stock": 320,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "8842c641-4eb9-43e1-82a2-7d14bc9f656c",
+   "product_id": "62daa0c0-1a2e-4869-b85c-270650450bf1",
+   "label": "1 kg",
+   "price": 8500,
+   "mrp": null,
+   "stock": 30,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "46d2a117-716a-4b9b-bac4-ddfc5e5ddbbb",
+   "product_id": "62daa0c0-1a2e-4869-b85c-270650450bf1",
+   "label": "500 g",
+   "price": 4500,
+   "mrp": null,
+   "stock": 60,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "2437e847-1114-4e20-a572-516ff8694446",
+   "product_id": "62daa0c0-1a2e-4869-b85c-270650450bf1",
+   "label": "100 g",
+   "price": 900,
+   "mrp": null,
+   "stock": 300,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "d1d7e296-7e02-4e6d-8073-e03f87c12b37",
+   "product_id": "62daa0c0-1a2e-4869-b85c-270650450bf1",
+   "label": "250 g",
+   "price": 2300,
+   "mrp": null,
+   "stock": 120,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "c6d28201-9222-4277-839b-6b62d821a9e1",
+   "product_id": "803abc13-ab7e-4021-872d-f007d1d76e5b",
+   "label": "250 g",
+   "price": 3800,
+   "mrp": null,
+   "stock": 16,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "2767c4f1-37b3-4c73-bf4a-d18cafd55803",
+   "product_id": "803abc13-ab7e-4021-872d-f007d1d76e5b",
+   "label": "500 g",
+   "price": 7600,
+   "mrp": null,
+   "stock": 8,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "a9a2c717-14d8-4267-bced-0f3210285ef7",
+   "product_id": "803abc13-ab7e-4021-872d-f007d1d76e5b",
+   "label": "1 kg",
+   "price": 15200,
+   "mrp": null,
+   "stock": 4,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "f415059f-23ef-4be3-afcf-43a3ad4b1afa",
+   "product_id": "85358ca6-45ba-491b-be2a-bd8a0323002a",
+   "label": "500 g",
+   "price": 5000,
+   "mrp": null,
+   "stock": 2,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "5dc2ec87-5069-4362-9289-6d3728736e37",
+   "product_id": "85358ca6-45ba-491b-be2a-bd8a0323002a",
+   "label": "1 kg",
+   "price": 10000,
+   "mrp": null,
+   "stock": 1,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "b596dc7b-b208-4f10-921f-9e067eb0ef68",
+   "product_id": "85358ca6-45ba-491b-be2a-bd8a0323002a",
+   "label": "250 g",
+   "price": 2500,
+   "mrp": null,
+   "stock": 4,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "3ca5955f-73d4-4eb0-82ad-fa9d0af8a011",
+   "product_id": "85358ca6-45ba-491b-be2a-bd8a0323002a",
+   "label": "100 g",
+   "price": 1000,
+   "mrp": null,
+   "stock": 10,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "8564fd4e-f470-43a6-8189-c762212cfc5b",
+   "product_id": "a1b73aa5-17f9-41c3-a459-f8b3485b1102",
+   "label": "1 kg",
+   "price": 10400,
+   "mrp": null,
+   "stock": 0,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "1022ccec-493a-4e13-a81c-b6bed0d4f299",
+   "product_id": "a1b73aa5-17f9-41c3-a459-f8b3485b1102",
+   "label": "500 g",
+   "price": 5200,
+   "mrp": null,
+   "stock": 0,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "e62f6d81-2305-4fe6-916d-09d936d0ddaf",
+   "product_id": "a1b73aa5-17f9-41c3-a459-f8b3485b1102",
+   "label": "250 g",
+   "price": 2800,
+   "mrp": null,
+   "stock": 0,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "b8cc3188-7793-49be-a0ac-f273d2dd7b11",
+   "product_id": "a1b73aa5-17f9-41c3-a459-f8b3485b1102",
+   "label": "100 g",
+   "price": 1200,
+   "mrp": null,
+   "stock": 0,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "e752aa47-e855-49a7-951a-fd4f68a02786",
+   "product_id": "c1aa8c3a-48ed-4255-b3cd-15f027c35913",
+   "label": "1 kg",
+   "price": 8400,
+   "mrp": null,
+   "stock": 10,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "b50e135b-4834-44e7-8396-a47189e640c8",
+   "product_id": "c1aa8c3a-48ed-4255-b3cd-15f027c35913",
+   "label": "500 g",
+   "price": 4200,
+   "mrp": null,
+   "stock": 20,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "195eace2-0833-4ac6-88ac-a2240d3136e2",
+   "product_id": "c1aa8c3a-48ed-4255-b3cd-15f027c35913",
+   "label": "250 g",
+   "price": 2200,
+   "mrp": null,
+   "stock": 40,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "423ccd63-99b2-4ce2-bbe2-56d752d7f800",
+   "product_id": "c1aa8c3a-48ed-4255-b3cd-15f027c35913",
+   "label": "100 g",
+   "price": 900,
+   "mrp": null,
+   "stock": 100,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "262db9d9-8d6b-469b-a584-fedd86843137",
+   "product_id": "c794c9dc-c7e8-4988-9113-c0151f56b412",
+   "label": "1 kg",
+   "price": 6000,
+   "mrp": null,
+   "stock": 50,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "2bde9ba1-f60b-4610-863c-abe29588d695",
+   "product_id": "c794c9dc-c7e8-4988-9113-c0151f56b412",
+   "label": "500 g",
+   "price": 3200,
+   "mrp": null,
+   "stock": 100,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "183213e8-082b-49b6-8218-23333d3f241c",
+   "product_id": "c794c9dc-c7e8-4988-9113-c0151f56b412",
+   "label": "100 g",
+   "price": 700,
+   "mrp": null,
+   "stock": 500,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "5bec4258-b160-4b3f-a935-c8e97e1d399b",
+   "product_id": "c794c9dc-c7e8-4988-9113-c0151f56b412",
+   "label": "250 g",
+   "price": 1800,
+   "mrp": null,
+   "stock": 200,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "287fc32f-14e1-49dd-b90e-b57613aa0e74",
+   "product_id": "e3e4d027-f577-42ca-bd3a-9d260b5932b6",
+   "label": "1 kg",
+   "price": 3800,
+   "mrp": null,
+   "stock": 15,
+   "sort_order": 3,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "92779392-eab7-4c47-b22b-48e79fbd06b9",
+   "product_id": "e3e4d027-f577-42ca-bd3a-9d260b5932b6",
+   "label": "500 g",
+   "price": 2000,
+   "mrp": null,
+   "stock": 30,
+   "sort_order": 2,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "ea38c548-b785-411c-93eb-f785d69851b9",
+   "product_id": "e3e4d027-f577-42ca-bd3a-9d260b5932b6",
+   "label": "100 g",
+   "price": 400,
+   "mrp": null,
+   "stock": 150,
+   "sort_order": 0,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  },
+  {
+   "_id": "b8a49d88-e9c9-44ea-8a81-e94b7fafec04",
+   "product_id": "e3e4d027-f577-42ca-bd3a-9d260b5932b6",
+   "label": "250 g",
+   "price": 1000,
+   "mrp": null,
+   "stock": 60,
+   "sort_order": 1,
+   "active": true,
+   "updated_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "note": null
+  }
+ ],
+ "delivery_areas": [
+  {
+   "_id": "06613411-cce8-42d4-9b21-672782534525",
+   "pincode": "560034",
+   "area_name": "Koramangala",
+   "city": "Bengaluru",
+   "fee": 2500,
+   "free_above": 49900,
+   "min_order": 9900,
+   "active": true
+  },
+  {
+   "_id": "68799e85-d58c-406e-b9db-1466c5482e0c",
+   "pincode": "560095",
+   "area_name": "Koramangala 6th Block",
+   "city": "Bengaluru",
+   "fee": 2500,
+   "free_above": 49900,
+   "min_order": 9900,
+   "active": true
+  },
+  {
+   "_id": "6f90c9d8-cb1d-48c5-b370-d6b98cc466fb",
+   "pincode": "560038",
+   "area_name": "Indiranagar",
+   "city": "Bengaluru",
+   "fee": 3000,
+   "free_above": 59900,
+   "min_order": 14900,
+   "active": true
+  },
+  {
+   "_id": "53f26e98-6523-44a3-adef-5d723f0ef706",
+   "pincode": "560102",
+   "area_name": "HSR Layout",
+   "city": "Bengaluru",
+   "fee": 3000,
+   "free_above": 59900,
+   "min_order": 14900,
+   "active": true
+  }
+ ],
+ "delivery_slots": [
+  {
+   "_id": "2802f47d-c401-4424-a799-48c753e7645f",
+   "label": "Morning",
+   "start_time": "07:00",
+   "end_time": "10:00",
+   "cutoff_minutes": 600,
+   "capacity": 40,
+   "sort_order": 1,
+   "active": true
+  },
+  {
+   "_id": "b75f6712-a168-4a7a-a1cb-365e3b66bdf9",
+   "label": "Afternoon",
+   "start_time": "12:00",
+   "end_time": "15:00",
+   "cutoff_minutes": 120,
+   "capacity": 40,
+   "sort_order": 2,
+   "active": true
+  },
+  {
+   "_id": "579fc84d-5736-404f-9e76-c3a886c6245b",
+   "label": "Evening",
+   "start_time": "17:00",
+   "end_time": "20:00",
+   "cutoff_minutes": 120,
+   "capacity": 40,
+   "sort_order": 3,
+   "active": true
+  }
+ ],
+ "coupons": [
+  {
+   "_id": "7d880bfc-bc13-4a72-abbd-ec02d521ba7d",
+   "code": "WELCOME50",
+   "description": "₹50 off your first order above ₹299",
+   "kind": "flat",
+   "value": 5000,
+   "min_order": 29900,
+   "max_discount": null,
+   "starts_at": null,
+   "ends_at": null,
+   "usage_limit": null,
+   "per_user_limit": 1,
+   "used_count": 0,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "first_order_only": true
+  },
+  {
+   "_id": "16d9e279-8709-42a4-b37a-a3f2b4eaf6f0",
+   "code": "FRESH10",
+   "description": "10% off orders above ₹199, up to ₹75",
+   "kind": "percent",
+   "value": 10,
+   "min_order": 19900,
+   "max_discount": 7500,
+   "starts_at": null,
+   "ends_at": null,
+   "usage_limit": null,
+   "per_user_limit": null,
+   "used_count": 0,
+   "active": true,
+   "created_at": {
+    "$date": "2026-11-12T15:15:32.971Z"
+   },
+   "first_order_only": false
+  }
+ ]
+}

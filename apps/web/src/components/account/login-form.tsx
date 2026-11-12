@@ -25,10 +25,10 @@ const LINK_ERRORS: Record<"expired" | "device" | "link", string> = {
   link: "That sign-in link didn't work. Please request a new one below.",
 };
 
-export function LoginForm({ mode, next, linkError, signedInAs = null, emailByApp = false, embedded = false }: { mode: "supabase" | "dev" | "unconfigured"; next: string; linkError?: "expired" | "device" | "link"; signedInAs?: string | null; /** sign-in / sign-up emails are sent by this server over SMTP */ emailByApp?: boolean; /** inside the sign-in page's two-panel card: no card of its own */ embedded?: boolean }) {
+export function LoginForm({ mode, next, linkError, signedInAs = null, emailByApp = false, embedded = false }: { mode: "accounts" | "dev" | "unconfigured"; next: string; linkError?: "expired" | "device" | "link"; signedInAs?: string | null; /** sign-in / sign-up emails are sent by this server over SMTP */ emailByApp?: boolean; /** inside the sign-in page's two-panel card: no card of its own */ embedded?: boolean }) {
   const router = useRouter();
   const { refresh } = useSession();
-  const [method, setMethod] = useState<"code" | "password">("code");
+  const [method, setMethod] = useState<"code" | "password">(emailByApp ? "code" : "password");
   const [tab, setTab] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -196,12 +196,12 @@ export function LoginForm({ mode, next, linkError, signedInAs = null, emailByApp
       <div className="flex items-center gap-3">
         <span className="grid size-12 place-items-center rounded-full bg-lime-100"><LeafMark className="size-7 text-leaf-500" /></span>
         <div>
-          <h1 className="text-[1.75rem] font-semibold leading-tight text-forest-900">{mode === "supabase" && method === "password" && tab === "signup" ? "Create your account" : "Welcome back"}</h1>
+          <h1 className="text-[1.75rem] font-semibold leading-tight text-forest-900">{mode === "accounts" && method === "password" && tab === "signup" ? "Create your account" : "Welcome back"}</h1>
           <p className="text-sm text-muted">Sign in to check out and track your orders.</p>
         </div>
       </div>
 
-      {error && (sessionProblem || !(mode === "supabase" && method === "code" && !linkError)) ? <Notice tone="error" className="mt-5">{error}</Notice> : null}
+      {error && (sessionProblem || !(mode === "accounts" && method === "code" && !linkError)) ? <Notice tone="error" className="mt-5">{error}</Notice> : null}
       {checkFailed ? (
         <Button type="button" variant="outline" className="mt-3 w-full" loading={busy === "check"} onClick={() => { setBusy("check"); void done(); }}>
           Try again
@@ -213,12 +213,12 @@ export function LoginForm({ mode, next, linkError, signedInAs = null, emailByApp
           <Link href={next.startsWith("/reset-password") ? "/account" : next} className="font-semibold underline">Continue as {signedInAs}</Link>
         </Notice>
       ) : null}
-      {info && !(mode === "supabase" && method === "code") ? <Notice tone="success" className="mt-5">{info}</Notice> : null}
+      {info && !(mode === "accounts" && method === "code") ? <Notice tone="success" className="mt-5">{info}</Notice> : null}
 
       {mode === "dev" ? (
         <div className="mt-6 space-y-5">
           <Notice tone="warning" title="Development login">
-            Supabase Auth isn&apos;t configured, so you can sign in with just an email. This is disabled in production.
+            The database login isn&apos;t configured, so you can sign in with just an email. This is disabled in production.
           </Notice>
           <div className="grid gap-2.5 sm:grid-cols-2">
             <Button variant="outline" loading={busy === "customer@freshbasket.local"} onClick={() => devLogin(undefined, { email: "customer@freshbasket.local", name: "Test Customer (dev)" })}>
@@ -240,7 +240,7 @@ export function LoginForm({ mode, next, linkError, signedInAs = null, emailByApp
           </form>
           <DevBadge />
         </div>
-      ) : mode === "supabase" ? (
+      ) : mode === "accounts" ? (
         <>
           <GoogleSignIn next={next} />
           <div role="tablist" aria-label="How to sign in" className="mt-6 grid grid-cols-2 rounded-full bg-sage-100 p-1 text-sm font-semibold">
@@ -305,7 +305,7 @@ export function LoginForm({ mode, next, linkError, signedInAs = null, emailByApp
         </>
       ) : (
         <Notice tone="error" className="mt-6" title="Sign-in is not configured">
-          Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to enable accounts.
+          Set MONGODB_URI on the server to enable accounts.
         </Notice>
       )}
     </div>
