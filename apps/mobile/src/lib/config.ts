@@ -5,7 +5,7 @@
  *  - Physical phone:      http://<computer LAN IP>:3000
  */
 /** The live store (same value as EXPO_PUBLIC_API_URL in eas.json's preview/production profiles). */
-const PRODUCTION_API_URL = "https://fresh-basket-veg.vercel.app";
+const PRODUCTION_API_URL = "https://ramsfreshbasket.com";
 // A release build made without EXPO_PUBLIC_API_URL (local `expo run --variant release`, a new EAS profile
 // without `env`, an OTA export) must not silently point at localhost — every request would fail with
 // "offline" (Android release builds also block plain http). Only development builds fall back to localhost.
