@@ -39,7 +39,7 @@ const dayLabel = (d: string, opts: Intl.DateTimeFormatOptions = { day: "numeric"
 
 /** A clean axis maximum (1, 2, 2.5, 5 × 10ⁿ) at or above the largest value. */
 function niceMax(v: number) {
-  if (v <= 0) return 100;
+  if (v <= 0) return 100_000; // empty chart: a ₹0–₹1K axis instead of ₹0.25 steps
   const p = 10 ** Math.floor(Math.log10(v));
   for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
   return 10 * p;
@@ -59,7 +59,7 @@ export function AnalyticsPanel() {
 
   const loading = !data || data.days !== days;
   return (
-    <Card aria-labelledby="sales-overview">
+    <Card aria-labelledby="sales-overview" className="overflow-hidden rounded-2xl">
       <CardHeader
         id="sales-overview"
         title="Sales overview"
@@ -196,6 +196,9 @@ function SalesColumns({ daily }: { daily: Analytics["daily"] }) {
               {ticks.map((t) => (
                 <span key={t} aria-hidden className={cn("absolute inset-x-0 h-px", t === 0 ? "bg-sage-200" : "bg-line")} style={{ bottom: `${(t / max) * 100}%` }} />
               ))}
+              {total === 0 ? (
+                <p className="absolute inset-0 grid place-items-center text-sm text-muted">No sales in this period yet — the chart fills in as orders come.</p>
+              ) : null}
               <ol aria-label={`Sales per day, ${daily.length} days, ${formatINR(total)} in total`} className="absolute inset-0 flex items-end gap-[2px]">
                 {daily.map((d, i) => {
                   const h = (d.sales / max) * 100;
