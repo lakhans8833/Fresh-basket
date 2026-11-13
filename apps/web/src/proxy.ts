@@ -10,7 +10,12 @@ const PATH_HEADER = "x-fb-path";
 const ORIGIN_EXEMPT = ["/api/webhooks/", "/api/cron/"];
 
 function allowedOrigins(req: NextRequest) {
-  return new Set([req.nextUrl.origin, ...(process.env.EXTRA_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean)]);
+  // Behind a reverse proxy Next sees its internal origin (e.g. http://localhost:3000); the browser's Origin is the
+  // public host the proxy forwards. Custom headers can't be set cross-site without a (refused) preflight.
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(",")[0].trim();
+  const proto = (req.headers.get("x-forwarded-proto") ?? "https").split(",")[0].trim();
+  const forwarded = host ? [`${proto}://${host}`] : [];
+  return new Set([req.nextUrl.origin, ...forwarded, ...(process.env.EXTRA_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean)]);
 }
 
 /** CORS for explicitly allowed extra origins (e.g. Expo web during development). Bearer auth only — no cookies. */
