@@ -154,17 +154,13 @@ export async function rateLimitCount(key: string): Promise<number> {
 }
 
 /**
- * The caller's IP for rate limits. On Vercel, x-real-ip / x-vercel-forwarded-for are set by the platform
- * (a client can't fake them); x-forwarded-for is only a fallback for other hosts and local runs.
+ * The caller's IP for rate limits. Uses the address the nearest reverse proxy appended to x-forwarded-for
+ * (a client can't fake the last entry); x-real-ip is only a fallback.
  */
 export function clientIp(req: Request) {
   const h = req.headers;
-  // x-real-ip is only trustworthy where the platform sets it (Vercel). Elsewhere a client could send
-  // its own, so use the address the nearest proxy appended (the last x-forwarded-for entry).
   const forwarded = h.get("x-forwarded-for")?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
-  const ip = process.env.VERCEL
-    ? h.get("x-real-ip")?.trim() || h.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || forwarded[0] || "local"
-    : forwarded[forwarded.length - 1] || h.get("x-real-ip")?.trim() || "local";
+  const ip = forwarded[forwarded.length - 1] || h.get("x-real-ip")?.trim() || "local";
   // Used for rate limits: one IPv6 connection owns a whole /64, so it counts as one caller.
   return ipLimitKey(ip);
 }

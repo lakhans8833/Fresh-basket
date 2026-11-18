@@ -106,7 +106,7 @@ valid Indian mobile. Off until these server env vars are set:
 - `public/sw.js` (registered in production only): caches static files and shows `/offline.html` when there's no
   connection. Pages, prices, cart API, checkout and admin are **never** cached — ordering needs internet. This is an
   offline fallback, not full offline shopping.
-- Install testing needs **HTTPS** (Vercel URLs are HTTPS; `localhost` also counts as secure). Android Chrome:
+- Install testing needs **HTTPS** (the live site is HTTPS; `localhost` also counts as secure). Android Chrome:
   menu → *Install app* (or the footer **Install app** button). iPhone Safari: Share → *Add to Home Screen*.
   Check in Chrome DevTools → Application → Manifest / Service workers. Bump `VERSION` in `sw.js` when you change it.
 
@@ -161,13 +161,7 @@ cd apps/mobile && npx tsc --noEmit && npx expo export --platform android
    Load sample data only if you want it: `psql "$DATABASE_URL" -f supabase/seed.sql` (it's sample catalogue/prices/PIN codes).
    Auth → URL configuration: site URL = your domain, add `https://<domain>/auth/callback`. Enable email auth (and SMTP for production email).
    Make yourself admin after signing up once: `update public.profiles set role = 'admin' where email = 'you@example.com';`
-2. **Vercel** (or any Node host): import the repo, root directory `apps/web`, install command `npm install` (run at repo root
-   via Vercel's monorepo support). Set the env vars from `apps/web/.env.example` (`DATABASE_URL` = Supabase *transaction pooler*
-   URL, `APP_SECRET`, Supabase keys, Razorpay keys, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`). `apps/web/vercel.json` runs the
-   reservation clean-up once a day (02:00 IST; Vercel Hobby allows only daily crons). Expired payment holds are also
-   released on every checkout and admin order view, and `.github/workflows/release-expired-holds.yml` calls the same
-   endpoint every 10 minutes once the `CRON_SECRET` secret and `SITE_URL` variable are set in GitHub Actions — on Pro you
-   can instead make the Vercel cron `*/10 * * * *`.
+2. **VPS**: build and run `apps/web` with Node behind nginx/Caddy on https://ramsfreshbasket.com (`npm install` at the repo root, then `npm run build` and `npm start` in `apps/web`). Set the env vars from `apps/web/.env.example` (`MONGODB_URI`, `APP_SECRET`, Razorpay keys, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`). Release expired payment holds with a server crontab entry every 10 minutes: `*/10 * * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://ramsfreshbasket.com/api/cron/release-expired`. Expired holds are also released on every checkout and admin order view.
 3. **Razorpay**: Dashboard → API keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`). Webhooks → URL
    `https://<domain>/api/webhooks/razorpay`, events `payment.captured`, `order.paid`, `payment.failed`, `payment_link.paid`, secret →
    `RAZORPAY_WEBHOOK_SECRET`. Test with test-mode keys first. The footer and checkout show online payment only when all three are set.

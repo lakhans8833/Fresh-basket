@@ -6,7 +6,7 @@
  *   MRP / stock, stock by weight, store settings, delivery areas and delivery slots.
  * Photos stored in Supabase Storage are copied into MongoDB (GridFS) so nothing depends on Supabase.
  *
- *   SOURCE_URL=https://fresh-basket-veg.vercel.app \
+ *   SOURCE_URL=https://ramsfreshbasket.com \
  *   MONGODB_URI="mongodb+srv://USER:PASSWORD@cluster0.xxxxx.mongodb.net/freshbasket" \
  *   node apps/web/scripts/import-catalogue-from-site.mjs
  *
@@ -19,7 +19,7 @@ import { Readable } from "node:stream";
 import { GridFSBucket, MongoClient } from "mongodb";
 import { ensureIndexes } from "./mongo-indexes.mjs";
 
-const SOURCE = (process.env.SOURCE_URL || "https://fresh-basket-veg.vercel.app").replace(/\/$/, "");
+const SOURCE = (process.env.SOURCE_URL || "https://ramsfreshbasket.com").replace(/\/$/, "");
 const MONGO_URL = process.env.MONGODB_URI || process.env.MONGO_URL;
 const AREA_PINCODES = (process.env.AREA_PINCODES || "").split(",").map((s) => s.trim()).filter(Boolean);
 if (!MONGO_URL) {

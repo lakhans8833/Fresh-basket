@@ -1,6 +1,6 @@
 /**
  * Finds a setting by its standard name, or by the same name with a prefix added by the
- * Vercel ↔ Supabase integration's "Custom Prefix" option. With prefix STORAGE, for example,
+ * hosting integration's "Custom Prefix" option. With prefix STORAGE, for example,
  * POSTGRES_URL arrives as STORAGE_POSTGRES_URL and NEXT_PUBLIC_SUPABASE_URL as
  * NEXT_PUBLIC_STORAGE_SUPABASE_URL (or STORAGE_NEXT_PUBLIC_SUPABASE_URL).
  * The exact name always wins. Pure function: safe to use from next.config and server code.

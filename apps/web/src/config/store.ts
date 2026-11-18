@@ -2,7 +2,7 @@ import { normalizeWhatsAppNumber } from "@freshbasket/shared";
 
 /**
  * Public, build-time store configuration (safe for the browser — no secrets here).
- * NEXT_PUBLIC_* values are baked in at build time: redeploy after changing them on Vercel.
+ * NEXT_PUBLIC_* values are baked in at build time: rebuild after changing them.
  * Everything that changes day to day (store name, contact details, delivery fees,
  * minimum order, coupons, products) is managed in Admin instead.
  */
@@ -12,14 +12,12 @@ export const storeConfig = {
   serviceArea: process.env.NEXT_PUBLIC_SERVICE_AREA?.trim() || "Faridabad & nearby areas",
   defaultCity: process.env.NEXT_PUBLIC_DEFAULT_CITY?.trim() || "Faridabad",
   defaultState: process.env.NEXT_PUBLIC_DEFAULT_STATE?.trim() || "Haryana",
-  // Falls back to the Vercel production domain (a Vercel system variable) before localhost, so a deployment
-  // without NEXT_PUBLIC_SITE_URL doesn't publish canonical links, sitemap and robots.txt pointing at localhost.
+  // Falls back to the production domain before localhost, so a build without NEXT_PUBLIC_SITE_URL
+  // doesn't publish canonical links, sitemap and robots.txt pointing at localhost.
   siteUrl: (
     process.env.NEXT_PUBLIC_SITE_URL ||
     process.env.NEXT_PUBLIC_APP_URL ||
-    (process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL}` : "") ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "") ||
-    "http://localhost:3000"
+    (process.env.NODE_ENV === "production" ? "https://ramsfreshbasket.com" : "http://localhost:3000")
   ).replace(/\/+$/, ""),
   secondaryTagline: "Fresh From Farm To Your Home",
   themeColor: "#0b6623",

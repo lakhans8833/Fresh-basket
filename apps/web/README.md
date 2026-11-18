@@ -16,12 +16,12 @@ The app uses **numeric codes**:
 | Forgot password | `resetPasswordForEmail` → `/auth/callback` → `/reset-password` | **Reset password** (link) |
 
 Configure the SAME Supabase project the production deployment uses (Project → Settings → API URL must
-match `NEXT_PUBLIC_SUPABASE_URL` on Vercel):
+match `NEXT_PUBLIC_SUPABASE_URL` on the server):
 
 1. **Authentication → URL Configuration**
-   - Site URL: `https://fresh-basket-veg.vercel.app` (never `http://localhost:3000` in production —
+   - Site URL: `https://ramsfreshbasket.com` (never `http://localhost:3000` in production —
      that is why expired links ended on localhost).
-   - Redirect URLs: `https://fresh-basket-veg.vercel.app/auth/callback**` and `https://fresh-basket-veg.vercel.app/**`.
+   - Redirect URLs: `https://ramsfreshbasket.com/auth/callback**` and `https://ramsfreshbasket.com/**`.
 2. **Authentication → Providers → Email**: keep “Confirm email” ON. Email OTP Length: 6 (the form accepts
    6–10). Email OTP Expiration: 600–3600 s. Do not auto-confirm users to work around email problems.
 3. **Authentication → Email Templates** — both **Magic Link** and **Confirm signup** must contain `{{ .Token }}`:
@@ -59,7 +59,7 @@ link/code after requesting a fresh one.
 
 Customers who tick “Send me order updates on WhatsApp” get placed / packed / out-for-delivery / delivered
 updates — one per order and event (duplicates are prevented in `order_notifications`). Server env vars
-(Vercel → Settings → Environment Variables, not `NEXT_PUBLIC_`): `WHATSAPP_CLOUD_ACCESS_TOKEN`,
+(server `.env`, not `NEXT_PUBLIC_`): `WHATSAPP_CLOUD_ACCESS_TOKEN`,
 `WHATSAPP_CLOUD_PHONE_NUMBER_ID`, and one approved template name per event:
 `WHATSAPP_TEMPLATE_ORDER_CONFIRMED`, `WHATSAPP_TEMPLATE_ORDER_PACKED`, `WHATSAPP_TEMPLATE_OUT_FOR_DELIVERY`,
 `WHATSAPP_TEMPLATE_ORDER_DELIVERED` (body variables: {{1}} first name, {{2}} order number, {{3}} tracking

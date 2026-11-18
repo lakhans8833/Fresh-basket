@@ -11,7 +11,7 @@ import { getSession } from "@/lib/auth";
 export async function GET() {
   let database: { ok: boolean; message: string; source: string };
   const source = process.env.MONGODB_URI ? "MONGODB_URI" : process.env.MONGO_URL ? "MONGO_URL" : env.mongoConfigured ? "DATABASE_URL" : "not set (using localhost default)";
-  const timing = { functionRegion: process.env.VERCEL_REGION ?? "local", databaseHost: "", queryMs: 0 };
+  const timing = { functionRegion: "local", databaseHost: "", queryMs: 0 };
   try {
     timing.databaseHost = env.mongoUrl.replace(/^mongodb(\+srv)?:\/\/([^@]*@)?/, "").split(/[/?]/)[0] ?? "";
   } catch {

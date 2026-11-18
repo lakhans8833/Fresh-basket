@@ -36,9 +36,9 @@ const razorpayKeyId = read("RAZORPAY_KEY_ID");
 const razorpayKeySecret = read("RAZORPAY_KEY_SECRET");
 const razorpayWebhookSecret = read("RAZORPAY_WEBHOOK_SECRET");
 
-// Dev login, local uploads and the built-in dev secret: never on a Vercel production deployment, even
-// if ALLOW_DEV_MODE=true is set there by mistake (it would let anyone sign in as admin).
-const devFeaturesAllowed = (!isProd || read("ALLOW_DEV_MODE") === "true") && read("VERCEL_ENV") !== "production";
+// Dev login, local uploads and the built-in dev secret: only outside production, unless ALLOW_DEV_MODE=true
+// (never set that on a public site: it would let anyone sign in as admin).
+const devFeaturesAllowed = !isProd || read("ALLOW_DEV_MODE") === "true";
 
 const DEV_APP_SECRET = "dev-only-insecure-secret-change-me-0123456789";
 
@@ -47,7 +47,7 @@ export const env = {
   mongoUrl: mongoUrl ?? "mongodb://127.0.0.1:27017/freshbasket",
   mongoConfigured: Boolean(mongoUrl),
   mongoDbName: mongoDbName(mongoUrl),
-  appUrl: read("NEXT_PUBLIC_APP_URL") ?? (read("VERCEL_PROJECT_PRODUCTION_URL") ? `https://${read("VERCEL_PROJECT_PRODUCTION_URL")}` : "http://localhost:3000"),
+  appUrl: read("NEXT_PUBLIC_APP_URL") ?? "http://localhost:3000",
   appSecret: read("APP_SECRET") ?? derivedSecret() ?? (devFeaturesAllowed ? DEV_APP_SECRET : undefined),
 
   /**
@@ -67,8 +67,8 @@ export const env = {
   payments: {
     online: (razorpayKeyId && razorpayKeySecret && razorpayWebhookSecret
       ? "razorpay"
-      : // Test payments never on a Vercel production deploy, even with ALLOW_DEV_MODE (they'd mark orders paid for free).
-        devFeaturesAllowed && read("PAYMENTS_MOCK") !== "false" && read("VERCEL_ENV") !== "production"
+      : // Test payments only when dev features are allowed (they'd mark orders paid for free).
+        devFeaturesAllowed && read("PAYMENTS_MOCK") !== "false"
         ? "mock"
         : null) as "razorpay" | "mock" | null,
     razorpayKeyId,

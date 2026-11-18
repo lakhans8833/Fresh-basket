@@ -1,5 +1,4 @@
 import { safeNextPath } from "@/lib/safe-next";
-import { canonicalRedirect } from "@/lib/canonical-host";
 import { NextResponse, type NextRequest } from "next/server";
 import { createSlugCache, slugRoute } from "@/lib/known-slugs";
 
@@ -36,19 +35,15 @@ function withCors(req: NextRequest, res: NextResponse) {
 let slugOrigin = "";
 const knownSlug = createSlugCache(async () => {
   try {
-    // Previews behind Vercel Authentication answer with a login page; Vercel's "Protection Bypass for
-    // Automation" secret (if the owner turned it on) lets this server-to-itself request through.
-    const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
     const res = await fetch(new URL("/api/catalog/slugs", slugOrigin), {
       signal: AbortSignal.timeout(2_000),
       cache: "no-store",
-      headers: bypass ? { "x-vercel-protection-bypass": bypass } : undefined,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     if (!res.headers.get("content-type")?.includes("application/json")) throw new Error(`HTTP ${res.status} but not JSON (a login/protection page?)`);
     return await res.json();
   } catch (e) {
-    // Fail open (pages render as before), but say why — e.g. 401 on a preview behind Vercel Authentication.
+    // Fail open (pages render as before), but say why.
     console.warn("[proxy] slug list unavailable, unknown-slug 404s off:", e instanceof Error ? e.message : "error");
     throw e;
   }
@@ -56,9 +51,6 @@ const knownSlug = createSlugCache(async () => {
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  // Production: pages answer only on the shop's own address (NEXT_PUBLIC_APP_URL); other hosts → 308.
-  const canonical = canonicalRedirect(req.nextUrl, req.headers.get("host"), req.method, process.env.NEXT_PUBLIC_APP_URL, process.env.VERCEL_ENV);
-  if (canonical) return NextResponse.redirect(canonical, 308);
   // An email link that failed (used twice / too old) or wasn't allowed to return to its page
   // arrives on any page with ?error_code=… — send it to the sign-in page, which explains what to do.
   // /auth/callback handles its own errors (it knows the link type and keeps `next`). Only the

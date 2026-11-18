@@ -4,7 +4,7 @@ import { safeEqual } from "@/lib/tokens";
 import { releaseExpired } from "@/lib/orders";
 import { retryFailedNotifications } from "@/lib/notify/whatsapp";
 
-/** Cancels unpaid online orders whose stock hold expired. Call every few minutes (Vercel Cron). */
+/** Cancels unpaid online orders whose stock hold expired. Call every few minutes (server cron). */
 export async function GET(req: Request) {
   const auth = req.headers.get("authorization") ?? "";
   if (!env.cronSecret || !safeEqual(auth, `Bearer ${env.cronSecret}`)) {

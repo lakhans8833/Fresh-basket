@@ -17,10 +17,6 @@ import { ensureIndexes } from "./mongo-indexes.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const url = process.env.MONGODB_URI || process.env.MONGO_URL || (/^mongodb/.test(process.env.DATABASE_URL ?? "") ? process.env.DATABASE_URL : undefined);
 
-if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production" && process.env.MIGRATE_PREVIEW !== "true") {
-  console.log(`[db-setup] skipped on Vercel ${process.env.VERCEL_ENV} build`);
-  process.exit(0);
-}
 if (process.env.SKIP_DB_SETUP === "true" || !url) {
   console.log(`[db-setup] skipped (${url ? "SKIP_DB_SETUP=true" : "MONGODB_URI is not set"})`);
   process.exit(0);

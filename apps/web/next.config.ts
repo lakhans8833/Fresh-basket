@@ -4,19 +4,17 @@ import type { NextConfig } from "next";
 // and the product JSON-LD (no nonces, so pages can stay statically cached). Connections: this site,
 // Razorpay, and the free reverse-geocoding API used by "Use my location". Photos are served by this
 // site (/api/files); photos still at their old Supabase Storage address keep loading (img-src https:).
-// Vercel preview deployments load the Vercel toolbar (feedback/comments) from vercel.live.
-const previewToolbar = process.env.VERCEL_ENV === "preview" ? " https://vercel.live" : "";
 // FB-05: Cloudflare Turnstile on the email-code form, only when both keys are set (lib/turnstile.ts).
 const turnstileSiteKey = process.env.TURNSTILE_SITE_KEY?.trim() && process.env.TURNSTILE_SECRET_KEY?.trim() ? process.env.TURNSTILE_SITE_KEY.trim() : "";
 const turnstile = turnstileSiteKey ? " https://challenges.cloudflare.com" : "";
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://*.razorpay.com${previewToolbar}${turnstile}`,
+  `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://*.razorpay.com${turnstile}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' https://*.razorpay.com https://api.bigdatacloud.net${previewToolbar}`,
-  `frame-src 'self' https://*.razorpay.com${previewToolbar}${turnstile}`,
+  `connect-src 'self' https://*.razorpay.com https://api.bigdatacloud.net`,
+  `frame-src 'self' https://*.razorpay.com${turnstile}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",
@@ -40,9 +38,8 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   images: {
-    // Serve photos as-is: the Vercel Hobby image-optimisation quota ran out (402
-    // OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED), which made every product photo fall back to "Photo soon".
-    // Product photos are already small webp/jpg files, so skipping the optimiser costs little.
+    // Serve photos as-is: the image optimiser is skipped to save server CPU.
+        // Product photos are already small webp/jpg files, so skipping the optimiser costs little.
     unoptimized: true,
     // Photos not yet copied out of Supabase Storage (see scripts/import-from-supabase.mjs --copy-images).
     remotePatterns: [{ protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" }],

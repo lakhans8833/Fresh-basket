@@ -19,7 +19,6 @@
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/poppins": "^5.3.0",
     "@freshbasket/shared": "*",
-    "@vercel/functions": "^3.10.1",
     "bcryptjs": "^3.0.3",
     "lucide-react": "^1.56.0",
     "mongodb": "^6.22.0",
