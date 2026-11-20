@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { storeConfig } from "@/config/store";
 import Link from "next/link";
 import { getSettings } from "@/lib/settings";
 import { InfoPage } from "@/components/info/info-page";
 import { Grievance, operatorSentence, policyDate } from "@/components/info/legal";
 
-export const metadata: Metadata = { title: "Terms of use" };
+export const metadata: Metadata = pageMetadata({
+  title: `Terms of Use`,
+  description: `The terms that apply when you use ${storeConfig.siteName} and order fresh fruits and vegetables online for delivery in ${storeConfig.serviceArea}.`,
+  path: "/terms",
+});
 
 const a = "font-medium text-leaf-600 underline underline-offset-4 hover:text-forest-800";
 

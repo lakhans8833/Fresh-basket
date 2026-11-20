@@ -10,8 +10,15 @@ import { HeroCarousel, type HeroSlide } from "@/components/home/hero-carousel";
 import { BuyAgainRail, CategoryGrid, DeliveryInfo, ProductRail, WhatsAppBand } from "@/components/home/sections";
 import { PromoStrip } from "@/components/home/promo-strip";
 import { buildStoreJsonLd, jsonLdString } from "@/lib/structured-data";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+// Home: absolute title (no " | brand" suffix — the brand already leads it), canonical "/", full OG set.
+export const metadata: Metadata = pageMetadata({
+  title: `${storeConfig.siteName} — Fresh Fruits & Vegetables Delivery in ${storeConfig.defaultCity}`,
+  absoluteTitle: true,
+  description: `Order farm-fresh fruits and vegetables online from ${storeConfig.siteName}. Leafy greens, daily vegetables and seasonal fruits delivered to your home in ${storeConfig.serviceArea}.`,
+  path: "/",
+});
 
 const safe = <T,>(p: Promise<T>, fallback: T) => p.catch((e) => (console.error("[home]", e), fallback));
 
@@ -149,7 +156,7 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: jsonLdString(
-            buildStoreJsonLd(settings, { siteUrl: storeConfig.siteUrl, city: storeConfig.defaultCity, state: storeConfig.defaultState, areas }),
+            buildStoreJsonLd(settings, { siteUrl: storeConfig.siteUrl, siteName: storeConfig.siteName, city: storeConfig.defaultCity, state: storeConfig.defaultState, areas }),
           ),
         }}
       />

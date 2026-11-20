@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { clip, pageMetadata } from "@/lib/seo";
 import { notFound } from "next/navigation";
 import { listCategories } from "@/lib/catalog";
 import { getSettings } from "@/lib/settings";
@@ -16,13 +17,13 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { slug } = await params;
   const c = await findCategory(slug);
   if (!c) return { title: "Category not found" };
-  const description = `${c.description ? `${c.description}. ` : ""}Buy ${c.name.toLowerCase()} online with home delivery in ${storeConfig.serviceArea}.`;
-  return {
-    title: `${c.name} — buy online in ${storeConfig.defaultCity}`,
-    description,
-    alternates: { canonical: `/category/${c.slug}` },
-    openGraph: { title: c.name, description, images: c.imageUrl ? [{ url: c.imageUrl, alt: c.name }] : undefined },
-  };
+  const lead = c.description ? `${c.description.replace(/[.\s]+$/, "")}. ` : "";
+  return pageMetadata({
+    title: `Buy ${c.name} Online in ${storeConfig.defaultCity}`,
+    description: clip(`${lead}Order fresh ${c.name.toLowerCase()} online from ${storeConfig.siteName} with home delivery in ${storeConfig.serviceArea}.`),
+    path: `/category/${c.slug}`,
+    images: c.imageUrl ? [{ url: c.imageUrl, alt: c.name }] : undefined,
+  });
 }
 
 export default async function CategoryPage({ params, searchParams }: { params: Params; searchParams: SP }) {

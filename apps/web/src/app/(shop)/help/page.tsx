@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { formatINR } from "@freshbasket/shared";
 import { getSettings, supportedPaymentMethods } from "@/lib/settings";
 import { env } from "@/lib/env";
-import { resolveWhatsAppNumber } from "@/config/store";
+import { resolveWhatsAppNumber, storeConfig } from "@/config/store";
 import { InfoPage } from "@/components/info/info-page";
 import { ButtonLink } from "@/components/ui/button";
 
-export const metadata: Metadata = { title: "Help & FAQs" };
+export const metadata: Metadata = pageMetadata({
+  title: `Help & FAQs`,
+  description: `Answers about ordering fresh vegetables and fruits from ${storeConfig.siteName}: delivery slots, payment options, order changes and more in ${storeConfig.defaultCity}.`,
+  path: "/help",
+});
 
 const A = ({ href, children }: { href: string; children: ReactNode }) => (
   <Link href={href} className="font-medium text-leaf-600 underline underline-offset-4 hover:text-forest-800">{children}</Link>

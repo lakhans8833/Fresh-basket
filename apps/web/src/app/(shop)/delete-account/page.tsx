@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { storeConfig } from "@/config/store";
 import Link from "next/link";
 import { getSettings } from "@/lib/settings";
 import { InfoPage } from "@/components/info/info-page";
 
-export const metadata: Metadata = {
-  title: "Delete your account",
-  description: "How to delete your account and what happens to your data.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Delete Your Account",
+  description: `How to delete your ${storeConfig.siteName} account on the website or app, and what happens to your personal data and past orders.`,
+  path: "/delete-account",
+});
 
 const a = "font-medium text-leaf-600 underline underline-offset-4 hover:text-forest-800";
 

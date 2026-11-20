@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { storeConfig } from "@/config/store";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Leaf } from "lucide-react";
 import { listCategories } from "@/lib/catalog";
 
-export const metadata: Metadata = { title: "Categories" };
+export const metadata: Metadata = pageMetadata({
+  title: `Shop by Category — Vegetables & Fruits`,
+  description: `Browse every category at ${storeConfig.siteName}: everyday vegetables, leafy greens, roots, gourds and fresh fruits, delivered in ${storeConfig.serviceArea}.`,
+  path: "/categories",
+});
 
 export default async function CategoriesPage() {
   const categories = await listCategories();

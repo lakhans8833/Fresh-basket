@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { storeConfig } from "@/config/store";
 import Link from "next/link";
 import { formatINR, formatSlotTime } from "@freshbasket/shared";
 import { getSettings } from "@/lib/settings";
 import { listActiveDeliveryAreas, listActiveSlots } from "@/lib/delivery";
 import { InfoPage } from "@/components/info/info-page";
 
-export const metadata: Metadata = { title: "Delivery policy" };
+export const metadata: Metadata = pageMetadata({
+  title: `Delivery Areas, Slots & Charges`,
+  description: `Where ${storeConfig.siteName} delivers in ${storeConfig.serviceArea}, the available delivery slots, delivery charges and the minimum order for fresh vegetables and fruits.`,
+  path: "/delivery-policy",
+});
 
 function cutoffText(startTime: string, cutoffMinutes: number) {
   if (cutoffMinutes === 0) return "Until the slot starts";

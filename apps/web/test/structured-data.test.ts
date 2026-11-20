@@ -36,6 +36,15 @@ describe("store JSON-LD", () => {
     expect(store.areaServed).toEqual([{ "@type": "Place", name: "Sector 7, Faridabad" }, { "@type": "Place", name: "Sector 9, Faridabad" }]);
   });
 
+  it("WebSite name is the brand (siteName wins over the admin store name) with alternateName", () => {
+    const ld = buildStoreJsonLd({ ...base, storeName: "Vercel" }, { ...opts, siteName: "Rams Fresh Basket" });
+    const site = (ld["@graph"] as Record<string, unknown>[])[0];
+    expect(site["@type"]).toBe("WebSite");
+    expect(site.name).toBe("Rams Fresh Basket");
+    expect(site.alternateName).toEqual(["RamsFreshBasket", "ramsfreshbasket.com"]);
+    expect(site.url).toBe("https://ramsfreshbasket.com/");
+  });
+
   it("escapes < so store text can't close the script tag", () => {
     const s = jsonLdString(buildStoreJsonLd({ ...base, storeName: "</script><script>alert(1)</script>" }, opts));
     expect(s).not.toContain("</script>");

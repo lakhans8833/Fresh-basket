@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { clip, pageMetadata } from "@/lib/seo";
 import { packGrams } from "@freshbasket/shared";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -21,14 +22,14 @@ type Params = Promise<{ slug: string }>;
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const p = await getProduct((await params).slug);
   if (!p) return { title: "Product not found", robots: { index: false } };
-  const from = p.variants.length ? `from ₹${Math.min(...p.variants.map((v) => v.price)) / 100}` : "";
-  const description = `${p.description ? `${p.description} ` : ""}Buy ${p.name.toLowerCase()} online ${from} with home delivery in ${storeConfig.serviceArea}.`.slice(0, 300);
-  return {
-    title: `${p.name} — buy online`,
-    description,
-    alternates: { canonical: `/product/${p.slug}` },
-    openGraph: { title: p.name, description, images: p.images[0] ? [{ url: p.images[0].url, alt: p.images[0].alt ?? p.name }] : undefined },
-  };
+  const from = p.variants.length ? ` from ₹${Math.min(...p.variants.map((v) => v.price)) / 100}` : "";
+  const lead = `Buy fresh ${p.name.toLowerCase()} online${from} at ${storeConfig.siteName}, with home delivery in ${storeConfig.serviceArea}.`;
+  return pageMetadata({
+    title: `${p.name} — Buy Fresh Online in ${storeConfig.defaultCity}`,
+    description: clip(p.description ? `${lead} ${p.description}` : lead),
+    path: `/product/${p.slug}`,
+    images: p.images[0] ? [{ url: p.images[0].url, alt: p.images[0].alt ?? p.name }] : undefined,
+  });
 }
 
 export default async function ProductPage({ params }: { params: Params }) {

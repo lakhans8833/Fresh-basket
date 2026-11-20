@@ -1,4 +1,28 @@
-import { normalizeWhatsAppNumber } from "@freshbasket/shared";
+import { BRAND_NAME, normalizeWhatsAppNumber } from "@freshbasket/shared";
+
+/** The public brand domain. Every canonical link, sitemap URL, Open Graph URL and JSON-LD URL uses it. */
+export const PRODUCTION_SITE_URL = "https://ramsfreshbasket.com";
+
+/**
+ * The SEO base URL. NEXT_PUBLIC_SITE_URL / NEXT_PUBLIC_APP_URL can override it (staging, local), but a
+ * `*.vercel.app` hosting address is never used in production: Google shows "Vercel" as the site name for
+ * pages it indexes there, so canonicals must always point at the brand domain. Only SEO output reads this
+ * (auth and payment links use env.appUrl).
+ */
+function resolveSiteUrl(): string {
+  const fromEnv = [process.env.NEXT_PUBLIC_SITE_URL, process.env.NEXT_PUBLIC_APP_URL].map((v) => v?.trim()).find(Boolean);
+  const isHostingAddress = (u: string) => {
+    try {
+      return new URL(u).hostname.endsWith(".vercel.app");
+    } catch {
+      return true; // not a valid URL: don't publish it
+    }
+  };
+  if (process.env.NODE_ENV === "production") {
+    return (fromEnv && !isHostingAddress(fromEnv) ? fromEnv : PRODUCTION_SITE_URL).replace(/\/+$/, "");
+  }
+  return (fromEnv || "http://localhost:3000").replace(/\/+$/, "");
+}
 
 /**
  * Public, build-time store configuration (safe for the browser — no secrets here).
@@ -12,13 +36,10 @@ export const storeConfig = {
   serviceArea: process.env.NEXT_PUBLIC_SERVICE_AREA?.trim() || "Faridabad & nearby areas",
   defaultCity: process.env.NEXT_PUBLIC_DEFAULT_CITY?.trim() || "Faridabad",
   defaultState: process.env.NEXT_PUBLIC_DEFAULT_STATE?.trim() || "Haryana",
-  // Falls back to the production domain before localhost, so a build without NEXT_PUBLIC_SITE_URL
-  // doesn't publish canonical links, sitemap and robots.txt pointing at localhost.
-  siteUrl: (
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    (process.env.NODE_ENV === "production" ? "https://ramsfreshbasket.com" : "http://localhost:3000")
-  ).replace(/\/+$/, ""),
+  // Production always resolves to the brand domain (never localhost or *.vercel.app) — see resolveSiteUrl.
+  siteUrl: resolveSiteUrl(),
+  /** The website name Google and social previews show (WebSite JSON-LD, og:site_name, application-name). */
+  siteName: BRAND_NAME,
   secondaryTagline: "Fresh From Farm To Your Home",
   themeColor: "#0b6623",
   backgroundColor: "#fcfbf7",
