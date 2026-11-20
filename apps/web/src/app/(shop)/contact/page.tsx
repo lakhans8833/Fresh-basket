@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { storeConfig } from "@/config/store";
 import Link from "next/link";
 import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { getSettings } from "@/lib/settings";
@@ -7,7 +9,11 @@ import { getSession } from "@/lib/auth";
 import { InfoPage } from "@/components/info/info-page";
 import { ContactForm } from "@/components/info/contact-form";
 
-export const metadata: Metadata = { title: "Contact us" };
+export const metadata: Metadata = pageMetadata({
+  title: `Contact Us`,
+  description: `Contact ${storeConfig.siteName} about an order, delivery or anything else. We deliver fresh fruits and vegetables across ${storeConfig.serviceArea}.`,
+  path: "/contact",
+});
 
 export default async function ContactPage({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
   const [s, session, sp] = await Promise.all([getSettings(), getSession(), searchParams]);

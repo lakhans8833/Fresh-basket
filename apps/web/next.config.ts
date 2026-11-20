@@ -69,6 +69,14 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       {
+        // SEO: copies of the site on a Vercel hosting address (e.g. fresh-basket-veg.vercel.app) must not be
+        // indexed — Google labels those results "Vercel". The brand domain is unaffected, and nothing is
+        // redirected, so the mobile app and payment callbacks that use these hosts keep working.
+        source: "/:path*",
+        has: [{ type: "host", value: "(?<vercelhost>.+)\\.vercel\\.app" }],
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      {
         source: "/sw.js",
         headers: [
           { key: "Content-Type", value: "application/javascript; charset=utf-8" },

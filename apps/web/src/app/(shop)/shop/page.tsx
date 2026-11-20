@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { permanentRedirect } from "next/navigation";
 import { listCategories } from "@/lib/catalog";
 import { getSettings } from "@/lib/settings";
@@ -10,12 +11,12 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 export async function generateMetadata({ searchParams }: { searchParams: SP }): Promise<Metadata> {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 60) : null;
-  return {
-    title: q ? `Search: ${q}` : "Shop fresh fruits & vegetables online",
-    description: `Buy fresh fruits and vegetables online — leafy greens, daily vegetables, fruits and seasonal picks with home delivery in ${storeConfig.serviceArea}.`,
-    alternates: { canonical: "/shop" },
-    robots: q ? { index: false, follow: true } : undefined,
-  };
+  const base = pageMetadata({
+    title: q ? `Search: ${q}` : `Buy Fresh Vegetables & Fruits Online in ${storeConfig.defaultCity}`,
+    description: `Shop the full range of fresh vegetables and fruits online — leafy greens, everyday vegetables, roots and seasonal fruit — with home delivery in ${storeConfig.serviceArea}.`,
+    path: "/shop",
+  });
+  return { ...base, robots: q ? { index: false, follow: true } : undefined };
 }
 
 export default async function ShopPage({ searchParams }: { searchParams: SP }) {

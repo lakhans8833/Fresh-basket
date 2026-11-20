@@ -9,9 +9,19 @@ import type { DeliveryArea, StoreSettings } from "@freshbasket/shared";
  */
 export function buildStoreJsonLd(
   s: Pick<StoreSettings, "storeName" | "logoUrl" | "supportEmail" | "address" | "social">,
-  opts: { siteUrl: string; city: string; state: string; areas: Pick<DeliveryArea, "areaName" | "city">[] },
+  opts: { siteUrl: string; siteName?: string; city: string; state: string; areas: Pick<DeliveryArea, "areaName" | "city">[] },
 ) {
   const url = opts.siteUrl.replace(/\/+$/, "");
+  // Google takes the site name shown in results from this WebSite block (plus alternateName).
+  const siteName = opts.siteName?.trim() || s.storeName;
+  const host = (() => {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  })();
+  const alternateName = [...new Set([siteName.replace(/\s+/g, ""), host].filter((n) => n && n !== siteName))];
   const abs = (u: string) => (/^https?:\/\//.test(u) ? u : `${url}${u.startsWith("/") ? "" : "/"}${u}`);
   const sameAs = Object.values(s.social).filter((v): v is string => typeof v === "string" && /^https:\/\//.test(v));
   // Delivery areas the owner set up in Admin → Delivery, e.g. "Sector 7, Faridabad" (deduplicated).
@@ -38,7 +48,8 @@ export function buildStoreJsonLd(
       {
         "@type": "WebSite",
         "@id": `${url}/#website`,
-        name: s.storeName,
+        name: siteName,
+        ...(alternateName.length ? { alternateName } : {}),
         url: `${url}/`,
         inLanguage: "en-IN",
         publisher: { "@id": `${url}/#store` },

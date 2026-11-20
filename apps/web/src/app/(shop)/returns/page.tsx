@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { storeConfig } from "@/config/store";
 import Link from "next/link";
 import { getSettings } from "@/lib/settings";
 import { InfoPage } from "@/components/info/info-page";
 import { Grievance, policyDate } from "@/components/info/legal";
 
-export const metadata: Metadata = { title: "Returns & refunds" };
+export const metadata: Metadata = pageMetadata({
+  title: `Returns & Refunds Policy`,
+  description: `How ${storeConfig.siteName} handles damaged, missing or poor-quality fruits and vegetables — replacements and refunds for orders delivered in ${storeConfig.defaultCity}.`,
+  path: "/returns",
+});
 
 const a = "font-medium text-leaf-600 underline underline-offset-4 hover:text-forest-800";
 

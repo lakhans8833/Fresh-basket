@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { storeConfig } from "@/config/store";
 import Link from "next/link";
 import { CalendarClock, MapPin, Search, ShoppingBasket, Truck } from "lucide-react";
 import { getSettings } from "@/lib/settings";
 import { InfoPage } from "@/components/info/info-page";
 import { ButtonLink } from "@/components/ui/button";
 
-export const metadata: Metadata = { title: "About us" };
+export const metadata: Metadata = pageMetadata({
+  title: `About Us — Fresh Produce Delivery in ${storeConfig.defaultCity}`,
+  description: `Meet ${storeConfig.siteName}, a local fresh fruits and vegetables delivery service in ${storeConfig.serviceArea}. See how we pick, pack and deliver produce to your door.`,
+  path: "/about",
+});
 
 const STEPS = [
   { icon: Search, title: "Browse", body: "Shop vegetables by category or search. Each item lists its available weights and today's price." },

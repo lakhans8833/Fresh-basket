@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { BadgePercent, Tag } from "lucide-react";
 import { listDeals } from "@/lib/catalog";
 import { storeConfig } from "@/config/store";
@@ -7,11 +8,11 @@ import { ProductCard } from "@/components/product/product-card";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 
-export const metadata: Metadata = {
-  title: "Deals & offers on fresh fruits & vegetables",
-  description: `Fruits and vegetables priced below MRP right now, with home delivery in ${storeConfig.serviceArea}.`,
-  alternates: { canonical: "/deals" },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Offers on Fresh Fruits & Vegetables",
+  description: `Today's offers at ${storeConfig.siteName}: fresh fruits and vegetables priced below MRP, delivered to your home in ${storeConfig.serviceArea}.`,
+  path: "/deals",
+});
 
 /** Products with a pack priced below the MRP set in Admin — nothing here is made up. */
 export default async function DealsPage() {

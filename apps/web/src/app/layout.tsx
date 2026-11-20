@@ -14,28 +14,33 @@ import { AutoLocation } from "@/components/layout/auto-location";
 import { ToastProvider } from "@/components/ui/toast";
 import { PwaRegister } from "@/components/layout/pwa-register";
 import { storeConfig } from "@/config/store";
+import { DEFAULT_OG_IMAGE } from "@/lib/seo";
 
 // Prices, stock and settings are live data: render on every request.
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSettings();
+  // The website name is fixed to the brand (storeConfig.siteName = "Rams Fresh Basket") for every SEO signal,
+  // so Google never has to guess it. Pages override title/description/canonical via lib/seo.ts.
+  const site = storeConfig.siteName;
+  const defaultTitle = `${site} — Fresh Fruits & Vegetables Delivery in ${storeConfig.defaultCity}`;
   const description = `${s.tagline ? `${s.tagline}. ` : ""}Order fresh fruits and vegetables online for home delivery in ${storeConfig.serviceArea}.`;
   return {
     metadataBase: new URL(storeConfig.siteUrl),
-    title: { default: `${s.storeName} — Fresh fruits & vegetables delivered in ${storeConfig.defaultCity}`, template: `%s | ${s.storeName}` },
+    title: { default: defaultTitle, template: `%s | ${site}` },
     description,
-    applicationName: s.storeName,
+    applicationName: site,
     openGraph: {
       type: "website",
-      siteName: s.storeName,
+      siteName: site,
       locale: "en_IN",
-      title: s.storeName,
+      title: defaultTitle,
       description,
-      images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: `${s.storeName} — fresh vegetables` }],
+      images: [DEFAULT_OG_IMAGE],
     },
-    twitter: { card: "summary_large_image", title: s.storeName, description, images: ["/og-image.jpg"] },
-    appleWebApp: { capable: true, title: s.storeName.split(" ").slice(-2).join(" "), statusBarStyle: "default" },
+    twitter: { card: "summary_large_image", title: defaultTitle, description, images: [DEFAULT_OG_IMAGE.url] },
+    appleWebApp: { capable: true, title: site.split(" ").slice(-2).join(" "), statusBarStyle: "default" },
     formatDetection: { telephone: false },
     icons: {
       icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" }],
