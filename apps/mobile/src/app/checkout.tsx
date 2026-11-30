@@ -37,7 +37,7 @@ import { colors, fonts, HIT, radius, type } from "@/theme";
 const PAYMENT_LABEL: Record<PaymentMethod, { title: string; sub: string }> = {
   razorpay: { title: "Pay online (UPI, cards, net banking)", sub: "Secure checkout opens in a browser window" },
   mock: { title: "Test payment — development only, no real money", sub: "Simulates an online payment" },
-  cod: { title: "Cash on delivery", sub: "Pay when your order arrives" },
+  cod: { title: "Cash or UPI on delivery", sub: "Pay by cash or UPI when your order arrives" },
   // WhatsApp-order methods (not offered at the app checkout; listed so every method has a label).
   upi: { title: "UPI", sub: "Pay to the store's UPI ID" },
   razorpay_link: { title: "Payment link", sub: "Secure Razorpay payment link" },

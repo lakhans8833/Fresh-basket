@@ -11,3 +11,4 @@ export * from "./stock";
 export * from "./upi";
 export * from "./variants";
 export * from "./home-rails";
+export * from "./payment-copy";

@@ -203,7 +203,7 @@ with sync_playwright() as p:
     rec("TC-011", "malformed mobile number rejected with a message", page.get_by_text(re.compile("valid 10-digit mobile", re.I)).count() > 0)
     page.locator("main").get_by_label("Mobile number", exact=True).fill("9876512345")
     # Pick the first open slot and cash on delivery (click the visible card; the radio itself may be hidden).
-    for rx in [re.compile("Evening|Afternoon|Morning"), re.compile("Cash on delivery")]:
+    for rx in [re.compile("Evening|Afternoon|Morning"), re.compile("Cash or UPI on delivery")]:
         radios = page.get_by_role("radio", name=rx)
         for i in range(radios.count()):
             rd = radios.nth(i)

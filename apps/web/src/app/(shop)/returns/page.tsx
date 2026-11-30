@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { storeConfig } from "@/config/store";
 import Link from "next/link";
-import { getSettings } from "@/lib/settings";
+import { getSettings, supportedPaymentMethods, whatsappPaymentMethods } from "@/lib/settings";
+import { PAY_ON_DELIVERY } from "@freshbasket/shared";
 import { InfoPage } from "@/components/info/info-page";
 import { Grievance, policyDate } from "@/components/info/legal";
 
@@ -16,6 +17,10 @@ const a = "font-medium text-leaf-600 underline underline-offset-4 hover:text-for
 
 export default async function ReturnsPage() {
   const s = await getSettings();
+  // Online-payment refund text appears only when online payment is actually switched on (Admin → Settings),
+  // so this page never contradicts Help and checkout.
+  const online = supportedPaymentMethods(s).some((m) => m === "razorpay" || m === "mock") || whatsappPaymentMethods(s).includes("razorpay_link");
+  const upiUpfront = Boolean(s.upiId);
   return (
     <InfoPage eyebrow="Policies" title="Returns & refunds" updated={policyDate(s)}
       intro="Fresh produce can't be resold once delivered, so instead of returns we put things right when something is wrong with your order.">
@@ -47,14 +52,16 @@ export default async function ReturnsPage() {
         <h2>4. Cancelled orders</h2>
         <ul>
           <li>You can cancel an order from your account until we start packing it.</li>
-          <li>If an order you&apos;ve paid for online is cancelled — by you, by us, or because a payment arrived after the order had expired — a full refund is issued.</li>
-          <li>Orders paid online that are not completed within the payment window are cancelled automatically and no money is taken.</li>
+          {online || upiUpfront ? <li>If an order you&apos;ve already paid for is cancelled — by you, by us, or because a payment arrived after the order had expired — a full refund is issued.</li> : null}
+          {online ? <li>Orders paid online that are not completed within the payment window are cancelled automatically and no money is taken.</li> : null}
+          {s.codEnabled ? <li>Orders paid on delivery ({PAY_ON_DELIVERY.title.toLowerCase()}) cost nothing to cancel — nothing has been paid yet.</li> : null}
         </ul>
 
         <h2>5. How refunds are paid</h2>
         <ul>
-          <li><strong>Online payments</strong>: refunds go back to the original payment method through our payment provider (Razorpay). Your bank may take a few working days to show the money after the refund is issued.</li>
-          <li><strong>Cash on delivery</strong>: if you paid cash and are owed a refund, we&apos;ll contact you to arrange how the refund is paid to you.</li>
+          {online ? <li><strong>Online payments</strong>: refunds go back to the original payment method through our payment provider (Razorpay). Your bank may take a few working days to show the money after the refund is issued.</li> : null}
+          {upiUpfront ? <li><strong>UPI paid before delivery</strong>: we send the refund back to the UPI account you paid from.</li> : null}
+          {s.codEnabled ? <li><strong>{PAY_ON_DELIVERY.title}</strong>: if you paid by cash or UPI at the door and are owed a refund, we adjust it in your next order or send it to you by UPI within 24 hours — your choice.</li> : null}
           <li>Your order page shows <em>Refund pending</em> while a refund is being processed and <em>Refunded</em> once it has been issued.</li>
         </ul>
 

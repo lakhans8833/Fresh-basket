@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Banknote, CalendarClock, Leaf, MapPin, ShoppingBasket, Truck } from "lucide-react";
-import { formatINR, formatSlotTime, type Category, type DeliveryArea, type ProductSummary, type SlotRule } from "@freshbasket/shared";
+import { formatINR, formatSlotTime, type Category, type DeliveryArea, type ProductSummary, type SlotRule, PAY_ON_DELIVERY } from "@freshbasket/shared";
 import { ProductCard } from "../product/product-card";
 import { WhatsAppIcon } from "../ui/whatsapp-icon";
 import { RailScroller } from "./rail-scroller";
@@ -141,7 +141,7 @@ export function DeliveryInfo({
   const cards = [
     { icon: <MapPin className="size-6" aria-hidden />, title: "Where we deliver", text: `${serviceArea}. Check your PIN code at checkout.`, href: "/delivery-policy", link: "See delivery areas" },
     slots.length
-      ? { icon: <CalendarClock className="size-6" aria-hidden />, title: "Delivery slots", text: slots.slice(0, 3).map((s) => `${s.label} ${formatSlotTime(s.startTime)}–${formatSlotTime(s.endTime)}`).join(" · "), href: "/delivery-policy", link: "Slot timings" }
+      ? { icon: <CalendarClock className="size-6" aria-hidden />, title: "Delivery slots", text: slots.map((s) => `${s.label} ${formatSlotTime(s.startTime)}–${formatSlotTime(s.endTime)}`).join(" · "), href: "/delivery-policy", link: "Slot timings" }
       : null,
     {
       icon: <Truck className="size-6" aria-hidden />,
@@ -151,7 +151,7 @@ export function DeliveryInfo({
       link: "Charges by area",
     },
     codEnabled
-      ? { icon: <Banknote className="size-6" aria-hidden />, title: "Pay on delivery", text: whatsapp ? "Order on WhatsApp or online and pay cash when it arrives." : "Pay cash when your order arrives.", href: "/help", link: "Payment FAQs" }
+      ? { icon: <Banknote className="size-6" aria-hidden />, title: PAY_ON_DELIVERY.title, text: whatsapp ? "Order on WhatsApp or online and pay by cash or UPI when it arrives." : `${PAY_ON_DELIVERY.short}.`, href: "/help", link: "Payment FAQs" }
       : { icon: <ShoppingBasket className="size-6" aria-hidden />, title: "Easy ordering", text: "Add to cart and check out in a minute.", href: "/help", link: "How ordering works" },
   ].filter(Boolean) as { icon: React.ReactNode; title: string; text: string; href: string; link: string }[];
 

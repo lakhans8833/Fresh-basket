@@ -1,6 +1,6 @@
 import "server-only";
 import type { Category, ProductDetail, ProductSummary, Variant } from "@freshbasket/shared";
-import { expandSearchTerms, looseMatch } from "@freshbasket/shared";
+import { expandSearchTerms, listedPercentOff, looseMatch } from "@freshbasket/shared";
 import { col } from "./db";
 import { firstImages } from "./quote";
 import { CACHE_TAGS, cached } from "./cache";
@@ -101,15 +101,9 @@ export const DISCOUNT_BUCKETS: { key: string; label: string; min: number; max: n
   { key: "25+", label: "25% off or more", min: 25, max: null },
 ];
 
-/** Biggest whole-number % off among a product's in-stock packs (all packs if none are in stock). */
-export function bestPercentOff(variants: { price: number; mrp: number | null; stock: number }[]): number {
-  const pool = variants.some((v) => v.stock > 0) ? variants.filter((v) => v.stock > 0) : variants;
-  let best = 0;
-  for (const v of pool) {
-    if (!v.mrp || v.mrp <= v.price) continue;
-    best = Math.max(best, Math.floor(((v.mrp - v.price) / v.mrp) * 100));
-  }
-  return best;
+/** The product's % off as shown on every page (the first-shown pack's saving; see listedPercentOff). */
+export function bestPercentOff(variants: { label: string; price: number; mrp: number | null; stock: number }[]): number {
+  return listedPercentOff(variants);
 }
 
 export const PRICE_BUCKETS: { key: string; label: string; min: number; max: number | null }[] = [
@@ -223,16 +217,12 @@ export async function listBestSellers(limit = 8): Promise<ProductSummary[]> {
   return ids.map((id) => byId.get(id)).filter((p): p is ProductSummary => Boolean(p));
 }
 
-/** Best saving (whole %, rounded down) across a product's in-stock packs; 0 when none is below MRP. */
+/** The product's % off as shown on its card and product page (0 when not below MRP). */
 export function bestSavingPct(p: ProductSummary): number {
-  let best = 0;
-  for (const v of p.variants) {
-    if (v.stock > 0 && v.mrp && v.mrp > v.price) best = Math.max(best, Math.floor(((v.mrp - v.price) / v.mrp) * 100));
-  }
-  return best;
+  return listedPercentOff(p.variants);
 }
 
-/** Products with at least one in-stock pack priced below its MRP (set in Admin) — biggest saving first. */
+/** Products whose first-shown pack is in stock and priced below its MRP (set in Admin) — biggest saving first. */
 export function dealsFrom(items: ProductSummary[]): ProductSummary[] {
   return items
     .filter((p) => p.inStock)
