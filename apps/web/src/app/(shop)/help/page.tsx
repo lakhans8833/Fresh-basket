@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { formatINR, PAY_ON_DELIVERY } from "@freshbasket/shared";
 import { getSettings, supportedPaymentMethods } from "@/lib/settings";
+import { HelpSearch } from "@/components/info/help-search";
+import { displayWhatsApp } from "@/components/info/support-contacts";
 import { env } from "@/lib/env";
 import { resolveWhatsAppNumber, storeConfig } from "@/config/store";
 import { InfoPage } from "@/components/info/info-page";
@@ -35,7 +37,8 @@ export default async function HelpPage() {
   const ahead = s.slotDaysAhead - 1;
   const daysText = ahead <= 0 ? "today only" : `today or up to ${ahead} day${ahead === 1 ? "" : "s"} ahead`;
   const hasOnline = methods.includes("razorpay") || methods.includes("mock");
-  const whatsapp = Boolean(resolveWhatsAppNumber(s.whatsapp));
+  const waNumber = resolveWhatsAppNumber(s.whatsapp);
+  const whatsapp = Boolean(waNumber);
 
   const sections: { title: string; id: string; faqs: Faq[] }[] = [
     {
@@ -144,14 +147,16 @@ export default async function HelpPage() {
 
   return (
     <InfoPage eyebrow="Help centre" title="Help & FAQs" intro={`Answers to common questions about ordering from ${s.storeName}.`}>
+      <HelpSearch containerId="help-faqs" />
       <nav aria-label="FAQ sections" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
         {sections.map((sec) => (
           <a key={sec.id} href={`#${sec.id}`} className="shrink-0 rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-ink-soft hover:bg-sage-50">{sec.title}</a>
         ))}
       </nav>
 
+      <div id="help-faqs">
       {sections.map((sec) => (
-        <section key={sec.id} id={sec.id} aria-labelledby={`${sec.id}-h`} className="mt-10">
+        <section key={sec.id} id={sec.id} data-help-section aria-labelledby={`${sec.id}-h`} className="mt-10">
           <h2 id={`${sec.id}-h`} className="text-[1.375rem] font-semibold text-forest-900">{sec.title}</h2>
           <div className="mt-3 divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
             {sec.faqs.map((f) => (
@@ -166,8 +171,17 @@ export default async function HelpPage() {
           </div>
         </section>
       ))}
+      </div>
 
-      <div className="mt-12 flex flex-col items-start gap-3 rounded-[var(--radius-card)] bg-lime-50 p-6 sm:flex-row sm:items-center">
+      {waNumber ? (
+        <p className="mt-10 rounded-[var(--radius-card)] border border-whatsapp/30 bg-white p-5 text-[0.9375rem] text-ink-soft">
+          <b className="text-forest-900">Urgent?</b> WhatsApp us on{" "}
+          <a href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-leaf-600 underline underline-offset-4">{displayWhatsApp(waNumber)}</a>{" "}
+          — we reply in 10 mins, 7 AM – 10 PM. Email is for non-urgent.
+        </p>
+      ) : null}
+
+      <div className="mt-6 flex flex-col items-start gap-3 rounded-[var(--radius-card)] bg-lime-50 p-6 sm:flex-row sm:items-center">
         <p className="flex-1 text-[0.9375rem] text-ink-soft"><span className="font-semibold text-forest-900">Still need help?</span> Send us a message and we&apos;ll get back to you.</p>
         <ButtonLink href="/contact" variant="dark">Contact us</ButtonLink>
       </div>

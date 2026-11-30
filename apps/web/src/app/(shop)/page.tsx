@@ -7,7 +7,8 @@ import { listActiveDeliveryAreas, listActiveSlots } from "@/lib/delivery";
 import { getSettings } from "@/lib/settings";
 import { resolveWhatsAppNumber, storeConfig } from "@/config/store";
 import { HeroCarousel, type HeroSlide } from "@/components/home/hero-carousel";
-import { BuyAgainRail, CategoryGrid, DeliveryInfo, ProductRail, WhatsAppBand } from "@/components/home/sections";
+import { BuyAgainRail, CategoryGrid, ProductRail, WhatsAppBand } from "@/components/home/sections";
+import { DeliveryCharges, faqJsonLd, HeroIntro, HomeFaq, homeFaqs, HowItWorks3, TrustStrip } from "@/components/home/home-extras";
 import { PromoStrip } from "@/components/home/promo-strip";
 import { buildStoreJsonLd, jsonLdString } from "@/lib/structured-data";
 import { pageMetadata } from "@/lib/seo";
@@ -81,7 +82,7 @@ export default async function HomePage() {
     autoBanners.push({ id: "auto-deals", title: "Deals of the Day", subtitle: `Up to ${top}% off on ${deals.length} ${deals.length === 1 ? "item" : "items"}`, linkUrl: "/deals", theme: "amber", imageUrl: deals[0]?.imageUrl ?? "/images/site/banner-market.webp" });
   }
   if (combos) autoBanners.push({ id: "auto-combos", title: combos.name, subtitle: `${combos.productCount} ready-made ${combos.productCount === 1 ? "pack" : "packs"}`, linkUrl: `/category/${combos.slug}`, theme: "lime", imageUrl: combos.imageUrl ?? "/images/site/tile-all.webp" });
-  if (seasonalCount > 0) autoBanners.push({ id: "auto-seasonal", title: "In Season Now", subtitle: `${seasonalCount} fresh seasonal ${seasonalCount === 1 ? "pick" : "picks"}`, linkUrl: "/shop?seasonal=1", theme: "green", imageUrl: "/images/site/tile-seasonal.webp" });
+  if (seasonalCount > 0) autoBanners.push({ id: "auto-seasonal", title: "In Season Now", subtitle: `${seasonalCount} fresh seasonal ${seasonalCount === 1 ? "pick" : "picks"}`, linkUrl: "/in-season", theme: "green", imageUrl: "/images/site/tile-seasonal.webp" });
   if (fruits) autoBanners.push({ id: "auto-fruits", title: fruits.name, subtitle: `${fruits.productCount} ${fruits.productCount === 1 ? "item" : "items"} to choose from`, linkUrl: `/category/${fruits.slug}`, theme: "ivory", imageUrl: fruits.imageUrl ?? "/images/site/banner-roots.webp" });
   if (whatsapp && autoBanners.length < 4) autoBanners.push({ id: "auto-wa", title: "Order on WhatsApp", subtitle: "Fill your cart and send it to us in one tap", linkUrl: "/cart", theme: "green", imageUrl: "/images/site/hero-shopping-basket.webp" });
   const banners = adminBanners.length ? adminBanners : autoBanners.slice(0, 4);
@@ -154,15 +155,18 @@ export default async function HomePage() {
     popular
       ? { id: "popular", title: "Popular picks", href: "/shop", products: popular, max: HOME_RAIL.popular }
       : { id: "best", title: "Best Sellers", href: "/shop", products: bestSellers, max: HOME_RAIL.popular },
-    { id: "deals", title: "Deals of the Day", href: "/deals", products: browseFirst(deals), max: HOME_RAIL.deals, min: HOME_RAIL.minRow },
+    { id: "seasonal", title: "In Season Now — Freshest + Best Price This Week", href: "/in-season", products: browseFirst(seasonal), max: HOME_RAIL.seasonal, min: HOME_RAIL.minRow },
+    { id: "deals", title: "Today's Deals", href: "/deals", products: browseFirst(deals), max: HOME_RAIL.deals, min: HOME_RAIL.minRow },
     ...categories
       .filter((c) => (c.productCount ?? 0) > 0)
       .map((c) => ({ id: `rail-${c.slug}`, title: c.name, href: `/category/${c.slug}`, products: inCategory(c.id), max: HOME_RAIL.category, min: HOME_RAIL.minRow })),
-    { id: "seasonal", title: "In Season Now", href: "/shop?seasonal=1", products: browseFirst(seasonal), max: HOME_RAIL.seasonal, min: HOME_RAIL.minRow },
   ]);
+
+  const faqs = homeFaqs({ areas, slots, defaultMinOrder: settings.defaultMinOrder, codEnabled: settings.codEnabled, upi: Boolean(settings.upiId) });
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(faqJsonLd(faqs)) }} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -172,6 +176,8 @@ export default async function HomePage() {
         }}
       />
       <h1 className="sr-only">Fresh fruits &amp; vegetables in {storeConfig.defaultCity} — {settings.storeName}</h1>
+      <HeroIntro whatsapp={whatsapp} storeName={settings.storeName} />
+      <TrustStrip codEnabled={settings.codEnabled} />
       <HeroCarousel slides={slides} />
       <PromoStrip banners={banners.slice(0, 3)} />
       <BuyAgainRail products={buyAgain.products} lastVariant={buyAgain.lastVariant} />
@@ -179,7 +185,10 @@ export default async function HomePage() {
       {rails.map((r) => (
         <ProductRail key={r.id} id={r.id} title={r.title} href={r.href} products={r.products} />
       ))}
-      <DeliveryInfo serviceArea={area} areas={areas} slots={slots} codEnabled={settings.codEnabled} whatsapp={Boolean(whatsapp)} />
+      <HowItWorks3 whatsapp={Boolean(whatsapp)} />
+      <DeliveryCharges areas={areas} defaultMinOrder={settings.defaultMinOrder} />
+      {/* Reviews: shown only once the owner adds real customer reviews — none are made up. */}
+      <HomeFaq faqs={faqs} />
       {whatsapp ? <WhatsAppBand whatsappUrl={buildWhatsAppUrl(whatsapp, `Hi ${settings.storeName}, I'd like to place an order.`)} /> : null}
     </>
   );

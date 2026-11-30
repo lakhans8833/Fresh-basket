@@ -9,18 +9,18 @@ import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Offers on Fresh Fruits & Vegetables",
-  description: `Today's offers at ${storeConfig.siteName}: fresh fruits and vegetables priced below MRP, delivered to your home in ${storeConfig.serviceArea}.`,
+  title: "Today's Deals on Fresh Fruits & Vegetables",
+  description: `Today's best deals at ${storeConfig.siteName}: fresh fruits and vegetables 25% or more below MRP, plus combo packs. Prices updated at 7 AM daily. Home delivery in ${storeConfig.serviceArea}.`,
   path: "/deals",
 });
 
-/** Products with a pack priced below the MRP set in Admin — nothing here is made up. */
+/** Real deals only: 25%+ below the MRP set in Admin, or combo packs — top 15. Nothing here is made up. */
 export default async function DealsPage() {
   // Like the home page, show an empty state instead of an error page if the catalogue can't be read.
   const deals = await listDeals().catch((e) => (console.error("[deals]", e), []));
   return (
     <>
-      <PageBanner title="Deals & offers" subtitle="Products priced below MRP right now — biggest savings first." icon={<BadgePercent className="size-7" aria-hidden />} script={storeConfig.secondaryTagline} />
+      <PageBanner title="Today's Deals" subtitle="Prices updated at 7 AM daily. Tomorrow's mandi price may change." icon={<BadgePercent className="size-7" aria-hidden />} script={storeConfig.secondaryTagline} />
       <div className="container-page pb-12 pt-6 md:pt-8">
         {deals.length === 0 ? (
           <EmptyState icon={<Tag className="size-7" />} title="No offers right now" action={<ButtonLink href="/shop">Shop all products</ButtonLink>}>

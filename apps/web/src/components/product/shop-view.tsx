@@ -5,6 +5,7 @@ import { Apple, Carrot, Check, ChevronDown, ChevronRight, Home, Leaf, LeafyGreen
 import type { Category, StoreSettings } from "@freshbasket/shared";
 import { DISCOUNT_BUCKETS, listProducts, PRICE_BUCKETS, type SortKey } from "@/lib/catalog";
 import { ProductCard } from "./product-card";
+import { storeConfig } from "@/config/store";
 import { SortSelect } from "./shop-controls";
 import { EmptyState } from "../ui/feedback";
 import { ButtonLink } from "../ui/button";
@@ -32,6 +33,15 @@ export interface ShopFilters {
   discounts: string[];
 }
 
+/**
+ * 2-line SEO intro at the top of a category page. The owner's own description (Admin → Categories) wins;
+ * otherwise a plain line that promises only what the store does.
+ */
+export function categoryIntro(c: Pick<Category, "name" | "description">): string {
+  if (c.description?.trim()) return c.description.trim();
+  return `${c.name} — fresh from the morning mandi, delivered same day in ${storeConfig.defaultCity}. Pick your pack size and add to cart in one tap.`;
+}
+
 export function parseShopFilters(sp: Record<string, string | string[] | undefined>, category: Category | null): ShopFilters {
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const sortParam = one("sort") as SortKey | undefined;
@@ -51,7 +61,7 @@ function hrefFor(f: ShopFilters, patch: Partial<{ category: string | null; q: st
   const next = new URLSearchParams();
   const q = patch.q !== undefined ? patch.q : f.q;
   if (q) next.set("q", q);
-  if (patch.seasonal ?? f.seasonal) next.set("seasonal", "1");
+  const seasonal = patch.seasonal ?? f.seasonal;
   if (patch.inStock ?? f.inStock) next.set("inStock", "1");
   const sort = patch.sort ?? f.sort;
   if (sort !== "featured") next.set("sort", sort);
@@ -59,7 +69,9 @@ function hrefFor(f: ShopFilters, patch: Partial<{ category: string | null; q: st
   if (prices.length) next.set("price", prices.join(","));
   const discounts = patch.discounts ?? f.discounts;
   if (discounts.length) next.set("off", discounts.join(","));
-  const base = category ? `/category/${category}` : "/shop";
+  // In-season has its own page (/in-season); /shop?seasonal=1 redirects there.
+  const base = category ? `/category/${category}` : seasonal ? "/in-season" : "/shop";
+  if (category && seasonal) next.set("seasonal", "1");
   const s = next.toString();
   return `${base}${s ? `?${s}` : ""}`;
 }
@@ -68,8 +80,14 @@ export async function ShopView({ filters: f, categories, whatsapp }: { filters: 
   const products = await listProducts({
     q: f.q, category: f.category?.slug, seasonal: f.seasonal, inStockOnly: f.inStock, sort: f.sort, prices: f.prices, discounts: f.discounts,
   });
-  const title = f.q ? `Results for “${f.q}”` : f.seasonal ? "In season now" : f.category?.name ?? "All products";
-  const description = f.q ? null : f.seasonal ? "Fruits and vegetables that are in season right now." : f.category?.description ?? "Everything fresh in stock today.";
+  const title = f.q ? `Results for “${f.q}”` : f.seasonal ? "In Season Now — Freshest & Best Price This Week" : f.category?.name ?? "All products";
+  const description = f.q
+    ? null
+    : f.seasonal
+      ? `These ${products.length} ${products.length === 1 ? "item is" : "items are"} freshest + best price this week, because they're in season in North India.`
+      : f.category
+        ? categoryIntro(f.category)
+        : "Everything fresh in stock today.";
   const total = categories.reduce((s, c) => s + (c.productCount ?? 0), 0);
 
   const togglePrice = (key: string) => (f.prices.includes(key) ? f.prices.filter((p) => p !== key) : [...f.prices, key]);

@@ -274,10 +274,13 @@ export function WhatsAppOrderView({
         <div className="mx-auto max-w-2xl rounded-[var(--radius-card)] border border-line bg-white p-6 shadow-[var(--shadow-card)] sm:p-8" role="status">
           <div className="text-center">
             <span className="mx-auto grid size-16 place-items-center rounded-full bg-whatsapp text-white"><WhatsAppIcon className="size-9" /></span>
-            <h2 className="mt-4 text-2xl font-bold text-forest-800">Order {o.orderNumber} is saved</h2>
+            <h2 className="mt-4 text-2xl font-bold text-forest-800">
+              {waOpened ? "Order sent on WhatsApp!" : "Order saved — one step left"}
+              <span className="mt-1 block text-lg">Order ID: {o.orderNumber}</span>
+            </h2>
             <p className="mt-2 text-ink-soft">
               {waOpened
-                ? <>WhatsApp has opened with your order details — press <b>Send</b> there so we can confirm quickly.</>
+                ? <>We will confirm within 10 minutes. (Didn&apos;t press <b>Send</b> in WhatsApp yet? Please do — we only get your order once you send it.)</>
                 : <>Now tap <b>Send order on WhatsApp</b> below and press <b>Send</b> in WhatsApp — we only get your order once you send it.</>}{" "}
               Total <b className="text-ink">{formatINR(o.total)}</b> · {PAYMENT_METHOD_LABEL[o.paymentMethod]}.
             </p>

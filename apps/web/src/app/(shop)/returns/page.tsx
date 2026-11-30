@@ -6,6 +6,7 @@ import { getSettings, supportedPaymentMethods, whatsappPaymentMethods } from "@/
 import { PAY_ON_DELIVERY } from "@freshbasket/shared";
 import { InfoPage } from "@/components/info/info-page";
 import { Grievance, policyDate } from "@/components/info/legal";
+import { displayWhatsApp, supportWhatsApp } from "@/components/info/support-contacts";
 
 export const metadata: Metadata = pageMetadata({
   title: `Returns & Refunds Policy`,
@@ -21,6 +22,7 @@ export default async function ReturnsPage() {
   // so this page never contradicts Help and checkout.
   const online = supportedPaymentMethods(s).some((m) => m === "razorpay" || m === "mock") || whatsappPaymentMethods(s).includes("razorpay_link");
   const upiUpfront = Boolean(s.upiId);
+  const wa = supportWhatsApp(s);
   return (
     <InfoPage eyebrow="Policies" title="Returns & refunds" updated={policyDate(s)}
       intro="Fresh produce can't be resold once delivered, so instead of returns we put things right when something is wrong with your order.">
@@ -36,17 +38,17 @@ export default async function ReturnsPage() {
         <ul>
           <li>Please check your items when they&apos;re delivered. If possible, point out any damaged or missing items to the delivery person at the door.</li>
           <li>
-            Otherwise, tell us as soon as possible after delivery using our <Link href="/contact" className={a}>contact form</Link>.
-            Include your order number, the affected items and, where helpful, a photo.
+            <strong>WhatsApp us a photo within 6 hours of delivery</strong>{wa ? <> on <a href={`https://wa.me/${wa}`} className={a} target="_blank" rel="noopener noreferrer">{displayWhatsApp(wa)}</a></> : null}, with your order ID.
+            We&apos;ll offer a replacement or refund the same day. Report within 6 hours of delivery for the fastest replacement.
           </li>
+          <li>Can&apos;t use WhatsApp? Use our <Link href="/contact" className={a}>contact form</Link> instead.</li>
           <li>Natural variation in size, shape and colour, and small differences in weight that come with weighing fresh produce, are not considered defects.</li>
         </ul>
 
         <h2>3. How we resolve issues</h2>
         <p>
-          Once we&apos;ve reviewed your report we will, at our discretion, offer one of the following for the affected items:
-          a refund or a replacement with a later delivery. We may ask you to keep
-          or dispose of the affected items rather than return them.
+          If the photo shows damage or spoilage, we will offer a replacement on your next delivery OR a full refund for
+          the affected items — your choice. We may ask you to keep or dispose of the affected items rather than return them.
         </p>
 
         <h2>4. Cancelled orders</h2>

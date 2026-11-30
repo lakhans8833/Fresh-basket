@@ -29,7 +29,7 @@ const THEME_SWATCH: Record<PromoBanner["theme"], string> = { green: "bg-forest-8
 const LINK_SUGGESTIONS = [
   { value: "/deals", label: "Deals & offers" },
   { value: "/shop", label: "All products" },
-  { value: "/shop?seasonal=1", label: "In season now" },
+  { value: "/in-season", label: "In season now" },
   { value: "/categories", label: "All categories" },
   { value: "/shop?price=lt20", label: "Under ₹20" },
 ];

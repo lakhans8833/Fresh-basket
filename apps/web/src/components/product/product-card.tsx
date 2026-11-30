@@ -161,7 +161,8 @@ export function ProductCard({ product, priority, variant: layout = "grid", prefe
           <PackSizeSelect compact product={product} value={v.id} onChange={s.setVariantId} className="min-w-0 shrink" />
         </div>
         <p className="h-4 truncate text-[0.6875rem] tabular-nums text-muted" title={sub || undefined}>
-          {!out && v.stock <= 5 ? <span className="font-medium text-amber">Only {v.stock} left{sub ? " · " : ""}</span> : null}{sub}
+          {/* No exact counts (they can be stale before the 7 AM restock): just "Low stock". */}
+          {!out && v.stock <= 5 ? <span className="font-medium text-amber">Low stock{sub ? " · " : ""}</span> : null}{sub}
         </p>
         <div className="mt-auto flex flex-col gap-1.5 pt-2 @[8.25rem]:flex-row @[8.25rem]:items-end @[8.25rem]:justify-between">
           {price}

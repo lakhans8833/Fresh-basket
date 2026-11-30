@@ -1,4 +1,5 @@
-import { buildWhatsAppOrderUrl, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL, UNAVAILABLE_ITEM_LABEL, whatsappOrderSchema } from "@freshbasket/shared";
+import { addDays, buildWhatsAppOrderUrl, formatSlotTime, istDateString, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL, UNAVAILABLE_ITEM_LABEL, whatsappOrderSchema } from "@freshbasket/shared";
+import { listActiveSlots } from "@/lib/delivery";
 import { clientIp, HttpError, json, parseBody, rateLimit, rateLimitCount, route } from "@/lib/http";
 import { getSession } from "@/lib/auth";
 import { env } from "@/lib/env";
@@ -20,6 +21,15 @@ const GUEST_WA_ORDERS_PER_DAY = 20;
  * is the WhatsApp message built (by the server, from the saved order) for the customer to send.
  * Payment: cash on delivery, UPI (verified by staff) or a Razorpay Payment Link for the exact total.
  */
+/** "Today" / "Tomorrow" / "Thu, 4 Dec" for the slot line ("Slot: Today Evening 5–8 PM"). */
+function dayWord(date: string | null | undefined): string {
+  if (!date) return "";
+  const today = istDateString(new Date());
+  if (date === today) return "Today";
+  if (date === addDays(today, 1)) return "Tomorrow";
+  return new Date(`${date}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+}
+
 export const POST = route(async (req) => {
   await rateLimit(`wa-order:${clientIp(req)}`, 8, 10 * 60_000);
   const input = await parseBody(req, whatsappOrderSchema);
@@ -48,6 +58,9 @@ export const POST = route(async (req) => {
   const payLink = await ensurePaymentLink(order);
   const trackUrl = trackUrlFor(order.id);
 
+  // "Evening" → "Evening 5–8 PM" (times from the same slot table checkout and the policy page use).
+  const slot = input.slotId ? (await listActiveSlots().catch(() => [])).find((x) => x.id === input.slotId) : undefined;
+  const slotTimes = slot && !/\d/.test(order.slotLabel) ? ` ${formatSlotTime(slot.startTime)}–${formatSlotTime(slot.endTime)}` : "";
   const whatsappUrl = buildWhatsAppOrderUrl(number, {
     storeName: settings.storeName,
     reference: order.orderNumber,
@@ -65,7 +78,7 @@ export const POST = route(async (req) => {
     // Staff tap this in the chat to open the order in Admin (sign-in required) and confirm or cancel it.
     storeUrl: `${env.appUrl}/admin/orders/${order.id}`,
     ifUnavailable: order.unavailableItems ? UNAVAILABLE_ITEM_LABEL[order.unavailableItems].title : null,
-    delivery: input.slotId ? `${new Date(`${order.deliveryDate}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" })} · ${order.slotLabel}` : null,
+    delivery: input.slotId ? `${dayWord(order.deliveryDate)} ${order.slotLabel}${slotTimes}` : null,
   });
 
   return json(

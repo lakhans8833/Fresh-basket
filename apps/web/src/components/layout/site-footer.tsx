@@ -123,7 +123,7 @@ export function SiteFooter({
               {categories.slice(0, 5).map((c) => (
                 <li key={c.id}><Link className={linkCls} href={`/category/${c.slug}`}>{c.name}</Link></li>
               ))}
-              <li><Link className={linkCls} href="/shop?seasonal=1">In season now</Link></li>
+              <li><Link className={linkCls} href="/in-season">In season now</Link></li>
             </ul>
           </nav>
 
