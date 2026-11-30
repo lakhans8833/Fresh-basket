@@ -6,7 +6,6 @@ import "@fontsource/poppins/600.css";
 import "@fontsource/poppins/700.css";
 import "@fontsource-variable/caveat";
 import "./globals.css";
-import { getSettings } from "@/lib/settings";
 import { getSession } from "@/lib/auth";
 import { CartProvider } from "@/components/cart/cart-context";
 import { SessionProvider } from "@/components/account/session-context";
@@ -20,12 +19,11 @@ import { DEFAULT_OG_IMAGE } from "@/lib/seo";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const s = await getSettings();
   // The website name is fixed to the brand (storeConfig.siteName = "Rams Fresh Basket") for every SEO signal,
   // so Google never has to guess it. Pages override title/description/canonical via lib/seo.ts.
   const site = storeConfig.siteName;
-  const defaultTitle = `${site} — Fresh Fruits & Vegetables Delivery in ${storeConfig.defaultCity}`;
-  const description = `${s.tagline ? `${s.tagline}. ` : ""}Order fresh fruits and vegetables online for home delivery in ${storeConfig.serviceArea}.`;
+  const defaultTitle = `Fresh Fruits & Vegetables in ${storeConfig.defaultCity} | ${site}`;
+  const description = `Order fresh fruits and vegetables online from ${site}. Enjoy quality produce, free home delivery and cash on delivery in ${storeConfig.serviceArea}.`;
   return {
     metadataBase: new URL(storeConfig.siteUrl),
     title: { default: defaultTitle, template: `%s | ${site}` },
