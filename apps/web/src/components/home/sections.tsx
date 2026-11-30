@@ -7,7 +7,7 @@ import { WhatsAppIcon } from "../ui/whatsapp-icon";
 import { RailScroller } from "./rail-scroller";
 import { cn } from "../ui/cn";
 
-function SectionHeader({ id, title, href, eyebrow, linkLabel = "see all" }: { id: string; title: string; href?: string; eyebrow?: string; linkLabel?: string }) {
+export function SectionHeader({ id, title, href, eyebrow, linkLabel = "see all" }: { id: string; title: string; href?: string; eyebrow?: string; linkLabel?: string }) {
   return (
     <div className="mb-3 flex items-end justify-between gap-4">
       <div className="min-w-0">
@@ -28,7 +28,7 @@ function SectionHeader({ id, title, href, eyebrow, linkLabel = "see all" }: { id
 export function CategoryGrid({ categories, seasonalCount }: { categories: Category[]; seasonalCount: number }) {
   const tiles = [
     ...categories.map((c) => ({ key: c.slug, href: `/category/${c.slug}`, name: c.name, count: c.productCount ?? 0, image: c.imageUrl })),
-    ...(seasonalCount > 0 ? [{ key: "seasonal", href: "/shop?seasonal=1", name: "In Season Now", count: seasonalCount, image: "/images/site/tile-seasonal.webp" }] : []),
+    ...(seasonalCount > 0 ? [{ key: "seasonal", href: "/in-season", name: "In Season Now", count: seasonalCount, image: "/images/site/tile-seasonal.webp" }] : []),
   ];
   if (tiles.length === 0) return null;
   return (

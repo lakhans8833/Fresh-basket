@@ -27,6 +27,12 @@ export default async function ShopPage({ searchParams }: { searchParams: SP }) {
     for (const [k, v] of Object.entries(sp)) if (k !== "category" && typeof v === "string") rest.set(k, v);
     permanentRedirect(`/category/${sp.category}${rest.size ? `?${rest}` : ""}`);
   }
+  // Old /shop?seasonal=1 links move to the real In-season page.
+  if (sp.seasonal === "1") {
+    const rest = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp)) if (k !== "seasonal" && typeof v === "string") rest.set(k, v);
+    permanentRedirect(`/in-season${rest.size ? `?${rest}` : ""}`);
+  }
   const [categories, settings] = await Promise.all([listCategories(), getSettings()]);
   return <ShopView filters={parseShopFilters(sp, null)} categories={categories} settings={settings} whatsapp={resolveWhatsAppNumber(settings.whatsapp)} />;
 }

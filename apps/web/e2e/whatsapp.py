@@ -60,18 +60,18 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="Check your order")).to_be_visible()
     assert page.evaluate("window.__opened.length") == 0
     page.get_by_role("button", name=re.compile("Confirm & send on WhatsApp")).click()
-    expect(page.get_by_text(re.compile(r"Order FB\d{6}-\d+ is saved"))).to_be_visible(timeout=15000)
+    expect(page.get_by_text(re.compile(r"Order ID: RFB-\d+"))).to_be_visible(timeout=15000)
     assert page.evaluate("window.__opened.length") == 1  # WhatsApp tab opened inside the click
 
     url = page.get_by_role("link", name="Open WhatsApp again").get_attribute("href")
     assert url.startswith(f"https://wa.me/{NUMBER}?text="), url
     msg = unquote(url.split("?text=", 1)[1])
     print("---- message ----\n" + msg + "\n-----------------")
-    assert re.search(r"Order ID: FB\d{6}-\d+", msg), msg
+    assert re.search(r"Order ID: RFB-\d+", msg), msg
     assert "Name: Test Customer" in msg and "*Customer*" in msg  # customer's own * stripped, our heading kept
     assert f"Mobile: +91 {PHONE}" in msg
     assert "City / PIN: Bengaluru - 560034" in msg or "- 560034" in msg
-    assert "Payment: Cash on delivery\n" in msg and "(Cash on delivery)" not in msg
+    assert "Payment: COD (cash or UPI on delivery)" in msg and "(COD (cash or UPI on delivery))" not in msg
     assert re.search(r"Delivery slot: \w{3}, \d{1,2} \w{3} · ", msg), "slot line missing"
     assert "Notes: Call before coming" in msg
     assert "Track order: " in msg

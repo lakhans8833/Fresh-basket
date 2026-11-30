@@ -121,7 +121,7 @@ export function ProductPurchase({ product, whatsappEnabled = false }: { product:
         {out ? (
           <span className="font-medium text-danger">Out of stock — check back soon.</span>
         ) : variant.stock <= 5 ? (
-          <span className="font-medium text-amber">Only {variant.stock} left</span>
+          <span className="font-medium text-amber">Low stock</span>
         ) : (
           <span className="inline-flex items-center gap-1.5 font-medium text-leaf-600"><span className="size-2 rounded-full bg-leaf-600" aria-hidden />In stock</span>
         )}

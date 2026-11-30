@@ -163,12 +163,14 @@ export async function addOrderEvent(t: Tx | null, orderId: string, status: strin
   );
 }
 
-/** "FB261112-00042": IST date + a shop-wide counter (never inside a transaction, like a SQL sequence). */
-export async function nextOrderNumber(now = new Date()): Promise<string> {
+/**
+ * "RFB-0042": the owner's order ID format — a shop-wide sequential counter, unique (and unique-indexed),
+ * never inside a transaction (like a SQL sequence). Older orders keep their "FB261112-00042" numbers.
+ */
+export async function nextOrderNumber(): Promise<string> {
   const r = await (await col("counters")).findOneAndUpdate({ _id: "order_number" }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: "after" });
   const n = r?.seq ?? 1;
-  const day = istDateString(now).replace(/-/g, "").slice(2);
-  return `FB${day}-${String(n).padStart(Math.max(5, String(n).length), "0")}`;
+  return `RFB-${String(n).padStart(4, "0")}`;
 }
 
 /* ------------------------------------------------------------------ */

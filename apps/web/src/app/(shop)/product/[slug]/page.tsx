@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { clip, pageMetadata } from "@/lib/seo";
-import { defaultVariant, packGrams } from "@freshbasket/shared";
+import { defaultVariant, formatINR, packGrams } from "@freshbasket/shared";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Home, Tag } from "lucide-react";
@@ -19,14 +19,24 @@ import { DeliveryPill, WhyShop } from "@/components/product/product-extras";
 
 type Params = Promise<{ slug: string }>;
 
+/** "₹38/kg" for weight packs (also for 1 kg), "₹55 / 1 bunch" for everything else. */
+function titlePrice(price: number, label: string): string {
+  const g = packGrams(label);
+  const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  return g ? `${rupees(Math.round((price * 1000) / g))}/kg` : `${rupees(price)} / ${label}`;
+}
+
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const p = await getProduct((await params).slug);
   if (!p) return { title: "Product not found", robots: { index: false } };
   const dv = defaultVariant(p.variants);
   const from = dv ? ` at ₹${dv.price / 100} for ${dv.label}` : "";
+  const price = dv ? titlePrice(dv.price, dv.label) : null;
   const lead = `Buy fresh ${p.name.toLowerCase()} online${from} at ${storeConfig.siteName}, with home delivery in ${storeConfig.serviceArea}.`;
   return pageMetadata({
-    title: `${p.name} — Buy Fresh Online in ${storeConfig.defaultCity}`,
+    // Owner's template: "[Name] — ₹[price]/kg | Fresh Sabzi Home Delivery Faridabad" (price of the pack the page opens on).
+    title: `${p.name}${price ? ` — ${price}` : ""} | Fresh Sabzi Home Delivery ${storeConfig.defaultCity}`,
+    absoluteTitle: true,
     description: clip(p.description ? `${lead} ${p.description}` : lead),
     path: `/product/${p.slug}`,
     images: p.images[0] ? [{ url: p.images[0].url, alt: p.images[0].alt ?? p.name }] : undefined,
@@ -78,6 +88,10 @@ export default async function ProductPage({ params }: { params: Params }) {
   const byWeight = product.variants.length > 0 && product.variants.every((v) => packGrams(v.label) !== null);
   // Product information rows — only the ones the owner filled in under Admin → Products.
   const info: [string, string][] = [];
+  if (shown) {
+    info.push(["Weight", product.variants.map((v) => v.label).join(" · ")]);
+    info.push(["Price", `${formatINR(shown.price)} / ${shown.label}${packGrams(shown.label) && packGrams(shown.label) !== 1000 ? ` (${titlePrice(shown.price, shown.label)})` : ""}`]);
+  }
   for (const [k, v] of [["Storage", product.storageTips], ["Shelf life", product.shelfLife], ["Origin", product.origin]] as const) {
     if (v) info.push([k, v]);
   }
@@ -174,7 +188,7 @@ export default async function ProductPage({ params }: { params: Params }) {
           />
         </div>
       </div>
-      <ProductRail id="related" title={`More ${product.categoryName.toLowerCase()}`} href={`/category/${product.categorySlug}`} products={related} />
+      <ProductRail id="related" title="Log Iske Saath Ye Bhi Lete Hain" href={`/category/${product.categorySlug}`} products={related.slice(0, 4)} />
     </>
   );
 }
