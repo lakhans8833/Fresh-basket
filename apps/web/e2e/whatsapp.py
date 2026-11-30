@@ -53,7 +53,7 @@ with sync_playwright() as p:
     page.locator("#wa-pincode").fill("560034")
     expect(page.get_by_text(re.compile("Delivery to Koramangala"))).to_be_visible(timeout=10000)
     page.locator("#wa-notes").fill("Call before coming")
-    page.get_by_text("Cash on delivery").first.click()
+    page.get_by_text("Cash or UPI on delivery").first.click()
     page.get_by_role("button", name="Review order").click()
 
     # Review step: full summary before anything is sent or saved

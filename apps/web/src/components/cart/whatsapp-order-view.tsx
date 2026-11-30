@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, useId } from "rea
 import { Banknote, Building2, CalendarClock, CheckCircle2, CreditCard, ExternalLink, Home, MapPin, NotebookPen, Pencil, Phone, QrCode, ShieldCheck, ShoppingBasket, Truck, UserRound } from "lucide-react";
 import {
   buildWhatsAppUrl, formatINR, formatSlotTime, isValidPincode, PAYMENT_METHOD_LABEL, whatsappCustomerSchema,
-  type QuoteIssue, type SlotOption, type WhatsAppCustomer, type WhatsAppCustomerInput, type UnavailableItemPreference } from "@freshbasket/shared";
+  type QuoteIssue, type SlotOption, type WhatsAppCustomer, type WhatsAppCustomerInput, type UnavailableItemPreference, PAY_ON_DELIVERY } from "@freshbasket/shared";
 import { UnavailableItemsChoice } from "./unavailable-items-choice";
 import { api, ApiError, isDefiniteRejection, newIdempotencyKey } from "@/lib/client/api";
 import { useSession } from "../account/session-context";
@@ -30,7 +30,7 @@ type Form = Required<Pick<WhatsAppCustomerInput, "name" | "phone" | "address" | 
 export type WaMethod = "cod" | "upi" | "razorpay_link";
 
 const WA_METHOD_INFO: Record<WaMethod, { title: string; sub: string; icon: typeof Banknote }> = {
-  cod: { title: "Cash on delivery", sub: "Pay in cash when your order arrives", icon: Banknote },
+  cod: { title: PAY_ON_DELIVERY.title, sub: PAY_ON_DELIVERY.short, icon: Banknote },
   upi: { title: "UPI (scan & pay)", sub: "Pay to our UPI ID — we confirm it before packing", icon: QrCode },
   razorpay_link: { title: "Pay online", sub: "Secure Razorpay link — UPI, cards, net banking", icon: CreditCard },
 };
@@ -294,7 +294,7 @@ export function WhatsAppOrderView({
               </div>
             </Notice>
           ) : o.paymentMethod === "cod" ? (
-            <Notice tone="info" className="mt-5">Cash on delivery — please keep {formatINR(o.total)} ready. Nothing to pay now. We&apos;ll confirm your order on WhatsApp.</Notice>
+            <Notice tone="info" className="mt-5">{PAY_ON_DELIVERY.title} — please keep {formatINR(o.total)} ready (cash or UPI). Nothing to pay now. We&apos;ll confirm your order on WhatsApp.</Notice>
           ) : (
             <Notice tone="warning" className="mt-5" title="Payment pending">Open your order page to see how to pay {formatINR(o.total)}, or message us on WhatsApp.</Notice>
           )}
@@ -347,7 +347,7 @@ export function WhatsAppOrderView({
             <div>
               <p className="font-semibold text-ink">Payment</p>
               <p className="text-ink-soft">{method ? WA_METHOD_INFO[method].title : ""}</p>
-              <p className="text-muted">{method === "cod" ? "Pay when it arrives" : method === "upi" ? "UPI QR shown next — we confirm the payment before packing" : "Secure payment link shown next"}</p>
+              <p className="text-muted">{method === "cod" ? PAY_ON_DELIVERY.short : method === "upi" ? "UPI QR shown next — we confirm the payment before packing" : "Secure payment link shown next"}</p>
             </div>
           </div>
           <p className="mt-3 text-xs text-muted">Prices and charges are checked again on our server when you confirm.</p>

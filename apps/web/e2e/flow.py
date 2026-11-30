@@ -59,7 +59,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("We deliver to Koramangala")).to_be_visible(timeout=10000)
     page.get_by_label("Flat / house no., building, street").fill("12, 4th Cross, 5th Block")
     page.get_by_label("State").fill("Karnataka")
-    page.get_by_text("Cash on delivery").first.click()
+    page.get_by_text("Cash or UPI on delivery").first.click()
     expect(page.get_by_text("₹25").first).to_be_visible(timeout=10000)
     shot(page, "3_checkout")
     page.get_by_role("button", name=re.compile("Place order")).click()

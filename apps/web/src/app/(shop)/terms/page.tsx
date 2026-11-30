@@ -51,9 +51,9 @@ export default async function TermsPage() {
 
         <h2>5. Payment</h2>
         <ul>
-          <li>We accept the payment methods shown at checkout, which may include online payment through Razorpay and cash on delivery.</li>
-          <li>Online payments must be completed within the time shown at checkout; otherwise the order is cancelled automatically and the items are released.</li>
-          <li>For cash on delivery, please pay the order total to the delivery person when you receive the order.</li>
+          <li>We accept the payment methods shown at checkout.</li>
+          <li>Where online payment is offered and you choose it, it must be completed within the time shown at checkout; otherwise the order is cancelled automatically and the items are released.</li>
+          <li>For payment on delivery, please pay the order total by cash or UPI to the delivery person when you receive the order.</li>
         </ul>
 
         <h2>6. Delivery</h2>

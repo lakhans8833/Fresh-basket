@@ -3,7 +3,7 @@ import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { formatINR } from "@freshbasket/shared";
+import { formatINR, PAY_ON_DELIVERY } from "@freshbasket/shared";
 import { getSettings, supportedPaymentMethods } from "@/lib/settings";
 import { env } from "@/lib/env";
 import { resolveWhatsAppNumber, storeConfig } from "@/config/store";
@@ -27,7 +27,10 @@ export default async function HelpPage() {
   const methods = supportedPaymentMethods(s);
   const holdMinutes = env.payments.reservationMinutes;
   const methodNames = methods.map((m) =>
-    m === "razorpay" ? "online payment via Razorpay (UPI, cards or net banking)" : m === "cod" ? "cash on delivery" : "test payments (development mode only — no real money moves)",
+    m === "razorpay" ? "online payment via Razorpay (UPI, cards or net banking)"
+      : m === "cod" ? `${PAY_ON_DELIVERY.title.toLowerCase()} — ${PAY_ON_DELIVERY.short.toLowerCase()}`
+      : m === "upi" ? "UPI to our UPI ID — we confirm the payment before packing"
+      : "test payments (development mode only — no real money moves)",
   );
   const ahead = s.slotDaysAhead - 1;
   const daysText = ahead <= 0 ? "today only" : `today or up to ${ahead} day${ahead === 1 ? "" : "s"} ahead`;

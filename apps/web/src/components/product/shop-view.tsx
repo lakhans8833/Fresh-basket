@@ -191,7 +191,7 @@ export async function ShopView({ filters: f, categories, whatsapp }: { filters: 
               {/* sr-only, so it takes no grid cell; keeps headings in order (h1 → h2 → product h3). */}
               <h2 className="sr-only">Products</h2>
               {/* With a discount filter on, each card opens on its best-deal pack, so the badge matches the filter. */}
-              {products.map((p, i) => <ProductCard key={p.id} product={p} priority={i < 4} preferDeal={f.discounts.length > 0} />)}
+              {products.map((p, i) => <ProductCard key={p.id} product={p} priority={i < 4} />)}
             </div>
           )}
           {whatsapp ? (

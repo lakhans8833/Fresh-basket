@@ -2,22 +2,25 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { storeConfig } from "@/config/store";
 import Link from "next/link";
-import { CalendarClock, MapPin, Search, ShoppingBasket, Truck } from "lucide-react";
+import { Banknote, CalendarClock, MapPin, MessageCircle, Search } from "lucide-react";
+import { PAY_ON_DELIVERY } from "@freshbasket/shared";
 import { getSettings } from "@/lib/settings";
 import { InfoPage } from "@/components/info/info-page";
 import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = pageMetadata({
-  title: `About Us — Fresh Produce Delivery in ${storeConfig.defaultCity}`,
-  description: `Meet ${storeConfig.siteName}, a local fresh fruits and vegetables delivery service in ${storeConfig.serviceArea}. See how we pick, pack and deliver produce to your door.`,
+  title: `About Us — Fresh Vegetables Home Delivery in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
+  absoluteTitle: true,
+  description: `${storeConfig.siteName} is ${storeConfig.defaultCity}'s fresh sabzi shop: fresh from the mandi every morning, packed and delivered same-day to your home. Pay by cash or UPI on delivery.`,
   path: "/about",
 });
 
+// The owner's own description of how ordering works (developer brief P0-8 / P1-1) — no promises the site doesn't keep.
 const STEPS = [
-  { icon: Search, title: "Browse", body: "Shop vegetables by category or search. Each item lists its available weights and today's price." },
-  { icon: ShoppingBasket, title: "Fill your cart", body: "Pick the weight you want and add it to your cart. Prices and totals are confirmed at checkout." },
-  { icon: CalendarClock, title: "Choose a slot", body: "Select a delivery date and time slot that suits you from the slots still open for ordering." },
-  { icon: Truck, title: "Get it delivered", body: "Track your order from your account as it's packed and sent out for delivery to your door." },
+  { icon: Search, title: "Shop by category", body: "Browse vegetables by category or search. Every item shows its pack size and today's price." },
+  { icon: CalendarClock, title: "Add to cart, choose your slot", body: "Pick the weight you want, add it to your cart and choose a delivery slot that suits you." },
+  { icon: MessageCircle, title: "Send your order on WhatsApp", body: "Your order goes to us on WhatsApp — we confirm it within 10 minutes." },
+  { icon: Banknote, title: "Pay when it arrives", body: `${PAY_ON_DELIVERY.short}.` },
 ];
 
 export default async function AboutPage() {
@@ -26,12 +29,16 @@ export default async function AboutPage() {
     <InfoPage eyebrow={`About ${s.storeName}`} title={`Hello from ${s.storeName}`} intro={s.tagline || undefined}>
       <div className="prose-policy">
         <p>
-          {s.storeName} is an online shop for everyday vegetables. You choose what you need, pick a delivery slot,
-          and we bring your order to your door in the areas we serve.
+          {s.storeName} is {storeConfig.defaultCity}&apos;s fresh sabzi shop. We buy fresh from the mandi every morning,
+          pack your order, and deliver it same-day to your home.
         </p>
         <p>
-          We keep things simple: clear prices per weight, delivery slots you can plan around, and an account where you
-          can follow every order and reorder your regular basket in a tap.
+          {s.storeName} was started in {storeConfig.defaultCity} by Ram Autar. We saw people wasting an hour every day
+          going to the mandi, so we started delivering the same fresh mandi sabzi to their homes.
+        </p>
+        <p>
+          Ordered on the website while signed in? You can see those orders under{" "}
+          <Link href="/account/orders" className="font-medium text-leaf-600 underline underline-offset-4 hover:text-forest-800">My Orders</Link>.
         </p>
       </div>
 

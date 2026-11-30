@@ -14,6 +14,16 @@ export function percentOff(price: number, mrp: number | null | undefined): numbe
   return pct >= 1 ? pct : null;
 }
 
+/**
+ * THE discount shown for a product everywhere (Shop, Deals, category pages, product page, home banners,
+ * % off filter): the % off of the pack a shopper sees first (defaultVariant). One number per product, so
+ * Shop, Deals and the product page can never disagree. 0 when that pack is not below MRP.
+ */
+export function listedPercentOff<V extends { label: string; price: number; mrp: number | null; stock: number; active?: boolean }>(variants: V[]): number {
+  const v = defaultVariant(variants);
+  return v ? (percentOff(v.price, v.mrp) ?? 0) : 0;
+}
+
 /** In-stock pack with the biggest saving below MRP, or undefined if none is discounted. */
 export function bestDealVariant<V extends { price: number; mrp: number | null; stock: number }>(variants: V[]): V | undefined {
   let best: V | undefined;

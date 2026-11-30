@@ -8,7 +8,8 @@ import { listActiveDeliveryAreas, listActiveSlots } from "@/lib/delivery";
 import { InfoPage } from "@/components/info/info-page";
 
 export const metadata: Metadata = pageMetadata({
-  title: `Delivery Areas, Slots & Charges`,
+  title: `Delivery Areas, Slots & Charges | ${storeConfig.siteName} ${storeConfig.defaultCity}`,
+  absoluteTitle: true,
   description: `Where ${storeConfig.siteName} delivers in ${storeConfig.serviceArea}, the available delivery slots, delivery charges and the minimum order for fresh vegetables and fruits.`,
   path: "/delivery-policy",
 });

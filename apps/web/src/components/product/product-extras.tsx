@@ -2,6 +2,7 @@
 
 import { Banknote, CalendarClock, Clock, Scale } from "lucide-react";
 import { useNextSlotLabel } from "../layout/next-slot";
+import { PAY_ON_DELIVERY } from "@freshbasket/shared";
 
 /** "Delivery Today, 12–3 PM" under the product name (the next slot that can still be booked). */
 export function DeliveryPill() {
@@ -19,7 +20,7 @@ export function WhyShop({ codEnabled }: { codEnabled: boolean }) {
   const rows = [
     { icon: <CalendarClock className="size-5" aria-hidden />, title: "Choose your delivery slot", text: "Pick a time that suits you at checkout." },
     { icon: <Scale className="size-5" aria-hidden />, title: "Buy just what you need", text: "Pick the pack size that suits you." },
-    ...(codEnabled ? [{ icon: <Banknote className="size-5" aria-hidden />, title: "Cash on delivery", text: "Pay when your order arrives." }] : []),
+    ...(codEnabled ? [{ icon: <Banknote className="size-5" aria-hidden />, title: PAY_ON_DELIVERY.title, text: `${PAY_ON_DELIVERY.short}.` }] : []),
   ];
   return (
     <section aria-labelledby="why-shop" className="mt-6 border-t border-line pt-5">

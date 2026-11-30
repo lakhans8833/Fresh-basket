@@ -33,7 +33,7 @@ with sync_playwright() as p:
         expect(page.get_by_text("We deliver to Koramangala")).to_be_visible(timeout=10000)
         page.get_by_label("Flat / house no., building, street").fill("7, Retry Road")
         page.get_by_label("State").fill("Karnataka")
-    page.get_by_text("Cash on delivery").first.click()
+    page.get_by_text("Cash or UPI on delivery").first.click()
 
     keys = []
     plan = [

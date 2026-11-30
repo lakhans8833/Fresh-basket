@@ -17,6 +17,7 @@ import { cn } from "../ui/cn";
 const NAV = [
   { href: "/shop", label: "Shop", match: (p: string) => p.startsWith("/shop") || p.startsWith("/category") || p === "/categories" },
   { href: "/deals", label: "Offers", match: (p: string) => p === "/deals" },
+  { href: "/account/orders", label: "My Orders", match: (p: string) => p.startsWith("/account/orders") || p.startsWith("/orders") },
   { href: "/about", label: "About Us", match: (p: string) => p === "/about" },
   { href: "/contact", label: "Contact", match: (p: string) => p === "/contact" },
 ];

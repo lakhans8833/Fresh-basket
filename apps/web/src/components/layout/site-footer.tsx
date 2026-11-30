@@ -1,3 +1,4 @@
+import { PAY_ON_DELIVERY } from "@freshbasket/shared";
 import Link from "next/link";
 import { Banknote, CreditCard, Landmark, Mail, MapPin, Clock, FlaskConical, Headset } from "lucide-react";
 import { WhatsAppIcon } from "../ui/whatsapp-icon";
@@ -184,7 +185,7 @@ export function SiteFooter({
                       <PaymentChip icon={<Landmark className="size-4" aria-hidden />} label="Net banking" />
                     </>
                   ) : null}
-                  {paymentMethods.includes("cod") ? <PaymentChip icon={<Banknote className="size-4" aria-hidden />} label="Cash on delivery" /> : null}
+                  {paymentMethods.includes("cod") ? <PaymentChip icon={<Banknote className="size-4" aria-hidden />} label={PAY_ON_DELIVERY.title} /> : null}
                   {paymentMethods.includes("mock") ? <PaymentChip icon={<FlaskConical className="size-4" aria-hidden />} label="Test payments (dev only)" /> : null}
                 </ul>
               </div>

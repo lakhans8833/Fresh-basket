@@ -10,15 +10,16 @@ import { ProductImage } from "./product-image";
 import { FavouriteButton } from "./favourite-button";
 import { QuantityStepper } from "./quantity-stepper";
 import { cn } from "../ui/cn";
-import { bestDealVariant, defaultVariant } from "./default-variant";
+import { defaultVariant } from "./default-variant";
 import { DiscountBadge } from "../ui/price";
 import { PackSizeSelect } from "./pack-size-select";
 
-function useCardState(product: ProductSummary, preferDeal = false, preferVariantId?: string) {
-  // "Buy again" opens on the pack bought last time (if it's still in stock); Deals open on the
-  // pack with the biggest saving so its "% off" matches why it's listed.
+function useCardState(product: ProductSummary, preferVariantId?: string) {
+  // "Buy again" opens on the pack bought last time (if it's still in stock). Everywhere else — Shop,
+  // Deals, category pages — the card opens on the same default pack as the product page, so the price
+  // and "% off" match on every page (one discount source: listedPercentOff).
   const lastBought = preferVariantId ? product.variants.find((v) => v.id === preferVariantId && v.stock > 0) : undefined;
-  const firstAvailable = lastBought ?? (preferDeal ? bestDealVariant(product.variants) : undefined) ?? defaultVariant(product.variants);
+  const firstAvailable = lastBought ?? defaultVariant(product.variants);
   const [variantId, setVariantId] = useState(firstAvailable?.id);
   const [qty, setQty] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
@@ -57,8 +58,8 @@ function useCardState(product: ProductSummary, preferDeal = false, preferVariant
 }
 
 /** Compact product card: photo, name, size chip (opens a small picker), price (+ per kg) and ADD. */
-export function ProductCard({ product, priority, variant: layout = "grid", preferDeal, preferVariantId }: { product: ProductSummary; index?: number; priority?: boolean; variant?: "grid" | "compact"; preferDeal?: boolean; preferVariantId?: string }) {
-  const s = useCardState(product, preferDeal, preferVariantId);
+export function ProductCard({ product, priority, variant: layout = "grid", preferVariantId }: { product: ProductSummary; index?: number; priority?: boolean; variant?: "grid" | "compact"; preferVariantId?: string }) {
+  const s = useCardState(product, preferVariantId);
   const v = s.variant;
   if (!v) return null;
   const out = v.stock <= 0;

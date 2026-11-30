@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { clip, pageMetadata } from "@/lib/seo";
-import { packGrams } from "@freshbasket/shared";
+import { defaultVariant, packGrams } from "@freshbasket/shared";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Home, Tag } from "lucide-react";
@@ -22,7 +22,8 @@ type Params = Promise<{ slug: string }>;
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const p = await getProduct((await params).slug);
   if (!p) return { title: "Product not found", robots: { index: false } };
-  const from = p.variants.length ? ` from ₹${Math.min(...p.variants.map((v) => v.price)) / 100}` : "";
+  const dv = defaultVariant(p.variants);
+  const from = dv ? ` at ₹${dv.price / 100} for ${dv.label}` : "";
   const lead = `Buy fresh ${p.name.toLowerCase()} online${from} at ${storeConfig.siteName}, with home delivery in ${storeConfig.serviceArea}.`;
   return pageMetadata({
     title: `${p.name} — Buy Fresh Online in ${storeConfig.defaultCity}`,
@@ -42,6 +43,7 @@ export default async function ProductPage({ params }: { params: Params }) {
   ]);
   const related = relatedAll.filter((p) => p.id !== product.id).slice(0, 14);
   const abs = (u: string) => (u.startsWith("http") ? u : `${storeConfig.siteUrl}${u}`);
+  const shown = defaultVariant(product.variants);
   // Product structured data built only from real data: ratings only when approved customer reviews exist.
   const jsonLd = {
     "@context": "https://schema.org",
@@ -54,15 +56,22 @@ export default async function ProductPage({ params }: { params: Params }) {
     ...(reviews.count > 0 && reviews.average !== null
       ? { aggregateRating: { "@type": "AggregateRating", ratingValue: reviews.average, reviewCount: reviews.count, bestRating: 5, worstRating: 1 } }
       : {}),
-    offers: product.variants.map((v) => ({
-      "@type": "Offer",
-      name: `${product.name} ${v.label}`,
-      price: (v.price / 100).toFixed(2),
-      priceCurrency: "INR",
-      availability: v.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-      url: abs(`/product/${product.slug}`),
-      seller: { "@type": "Organization", name: settings.storeName },
-    })),
+    // ONE offer: the pack the page opens on (defaultVariant), so Google's price = the price on screen =
+    // the price the first "Add to cart" puts in the basket. Never a per-100 g or smallest-pack price.
+    ...(shown
+      ? {
+          offers: {
+            "@type": "Offer",
+            name: `${product.name} ${shown.label}`,
+            price: (shown.price / 100).toFixed(2),
+            priceCurrency: "INR",
+            availability: shown.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+            itemCondition: "https://schema.org/NewCondition",
+            url: abs(`/product/${product.slug}`),
+            seller: { "@type": "Organization", name: settings.storeName },
+          },
+        }
+      : {}),
   };
 
   // "Sold by weight" is derived from the pack labels; other notes are the highlights set in Admin.

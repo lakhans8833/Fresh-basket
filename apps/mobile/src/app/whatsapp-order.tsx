@@ -39,7 +39,7 @@ interface PlacedWaOrder {
 }
 
 const METHOD_LABEL: Partial<Record<PaymentMethod, { title: string; sub: string }>> = {
-  cod: { title: "Cash on delivery", sub: "Pay when your order arrives" },
+  cod: { title: "Cash or UPI on delivery", sub: "Pay by cash or UPI when your order arrives" },
   razorpay_link: { title: "Payment link", sub: "We send a secure Razorpay link to pay online" },
 };
 

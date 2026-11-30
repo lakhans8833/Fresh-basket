@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useId } from "react";
 import { ArrowRight, Banknote, CreditCard, FlaskConical, Lock, MapPin, Plus, ShoppingBasket, CalendarClock, QrCode } from "lucide-react";
-import { formatINR, formatSlotTime, pincodeStateMessage, stateMatchesPincode, type Address, type PlaceOrderResponse, type SlotOption, type UnavailableItemPreference } from "@freshbasket/shared";
+import { formatINR, formatSlotTime, pincodeStateMessage, stateMatchesPincode, type Address, type PlaceOrderResponse, type SlotOption, type UnavailableItemPreference, PAY_ON_DELIVERY } from "@freshbasket/shared";
 import { UnavailableItemsChoice } from "./unavailable-items-choice";
 import { api, ApiError, isDefiniteRejection, newIdempotencyKey } from "@/lib/client/api";
 import { useCart } from "./cart-context";
@@ -24,7 +24,7 @@ type Method = "cod" | "razorpay" | "mock" | "upi";
 const METHOD_INFO: Record<Method, { title: string; sub: string; icon: typeof Banknote }> = {
   razorpay: { title: "Pay online", sub: "UPI, cards or net banking via Razorpay", icon: CreditCard },
   mock: { title: "Test payment", sub: "Development only — no real money moves", icon: FlaskConical },
-  cod: { title: "Cash on delivery", sub: "Pay when your order arrives", icon: Banknote },
+  cod: { title: PAY_ON_DELIVERY.title, sub: PAY_ON_DELIVERY.short, icon: Banknote },
   upi: { title: "UPI (scan & pay)", sub: "Pay to our UPI ID — we confirm it before packing", icon: QrCode },
 };
 

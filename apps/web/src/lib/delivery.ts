@@ -7,8 +7,10 @@ import type { DeliveryAreaDoc, DeliverySlotDoc } from "./schema";
 
 type AreaRow = { id: string; pincode: string; area_name: string; city: string; fee: number; free_above: number | null; min_order: number; active: boolean; store_min_order?: number | null };
 /** With `store_min_order` (public queries), minOrder is the EFFECTIVE minimum customers must reach. */
+/** "faridabad" / "sector 4" typed all in lowercase → "Faridabad" / "Sector 4". Names with any capital letter are kept as typed (e.g. "NIT 5"). */
+export const tidyPlaceName = (s: string) => (s === s.toLowerCase() ? s.replace(/(^|[\s\-/(])(\p{Ll})/gu, (_, sep: string, c: string) => sep + c.toUpperCase()) : s);
 export const toArea = (r: AreaRow): DeliveryArea => ({
-  id: r.id, pincode: r.pincode, areaName: r.area_name, city: r.city, fee: r.fee, freeAbove: r.free_above,
+  id: r.id, pincode: r.pincode, areaName: tidyPlaceName(r.area_name), city: tidyPlaceName(r.city), fee: r.fee, freeAbove: r.free_above,
   minOrder: r.store_min_order === undefined ? r.min_order : effectiveMinOrder(r.min_order, r.store_min_order),
   areaMinOrder: r.min_order, active: r.active,
 });

@@ -1,3 +1,4 @@
+import { PAY_ON_DELIVERY } from "@freshbasket/shared";
 import { Banknote, CreditCard, ShoppingBasket, Sprout, Truck } from "lucide-react";
 import type { StoreSettings } from "@freshbasket/shared";
 import { WhatsAppIcon } from "../ui/whatsapp-icon";
@@ -21,7 +22,7 @@ export function storeBenefits(settings: StoreSettings, opts: { whatsapp: boolean
       : { key: "order", icon: <ShoppingBasket className={ic} />, title: "Easy ordering", text: "Order online in minutes" },
   ];
   if (settings.codEnabled) {
-    out.push({ key: "pay", icon: <Banknote className={ic} />, title: "Cash on delivery", text: settings.onlinePayment === "razorpay" ? "& online payment" : "Pay when it arrives" });
+    out.push({ key: "pay", icon: <Banknote className={ic} />, title: PAY_ON_DELIVERY.title, text: settings.onlinePayment === "razorpay" ? "& online payment" : "Pay when it arrives" });
   } else if (settings.onlinePayment === "razorpay") {
     out.push({ key: "pay", icon: <CreditCard className={ic} />, title: "Secure payment", text: "UPI, cards & net banking" });
   }
