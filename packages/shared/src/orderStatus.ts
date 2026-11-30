@@ -26,7 +26,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 /** How the customer pays. Separate from PAYMENT_STATUS (whether the money has been received). */
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
-  cod: "Cash on delivery",
+  cod: "COD (cash or UPI on delivery)",
   razorpay: "Online (Razorpay)",
   mock: "Test payment",
   upi: "UPI (QR / UPI ID)",

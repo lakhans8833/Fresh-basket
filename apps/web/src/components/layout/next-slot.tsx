@@ -19,7 +19,7 @@ const loadSlots = () => {
   return cached;
 };
 
-function dayWord(date: string) {
+export function dayWord(date: string) {
   const today = istDateString(new Date());
   if (date === today) return "Today";
   if (date === addDays(today, 1)) return "Tomorrow";
@@ -27,7 +27,7 @@ function dayWord(date: string) {
 }
 
 /** "5 PM–8 PM" → "5–8 PM" when both ends share AM/PM. */
-function range(start: string, end: string) {
+export function range(start: string, end: string) {
   const a = formatSlotTime(start), b = formatSlotTime(end);
   const [am, bm] = [a.slice(-2), b.slice(-2)];
   return am === bm ? `${a.slice(0, -3)}–${b}` : `${a}–${b}`;

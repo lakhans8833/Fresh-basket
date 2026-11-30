@@ -91,7 +91,7 @@ describe("orders", () => {
     const r = await placeOrder(customer, input);
     expect(r.created).toBe(true);
     expect(r.order.status).toBe("placed");
-    expect(r.order.orderNumber).toMatch(/^FB\d{6}-\d{5}$/);
+    expect(r.order.orderNumber).toMatch(/^RFB-\d{4,}$/);
     expect(r.order.items[0]!.quantity).toBe(3);
     expect((await (await col("product_variants")).findOne({ _id: v._id }))!.stock).toBe(47);
     const again = await placeOrder(customer, input);

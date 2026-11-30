@@ -8,10 +8,12 @@ import { Button } from "../ui/button";
 import { Field, Input, Textarea } from "../ui/form";
 import { Notice } from "../ui/feedback";
 
-type Draft = { name: string; email: string; phone: string; orderNumber: string; message: string };
+type Draft = { name: string; email: string; phone: string; orderNumber: string; topic: string; message: string };
 
-export function ContactForm({ initial }: { initial: Omit<Draft, "message"> }) {
-  const [d, setD] = useState<Draft>({ ...initial, message: "" });
+const TOPICS = ["Order Issue", "Delivery Issue", "Quality Issue", "New Area Request", "Other"] as const;
+
+export function ContactForm({ initial }: { initial: Omit<Draft, "message" | "topic"> }) {
+  const [d, setD] = useState<Draft>({ ...initial, topic: "", message: "" });
   const [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>({});
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,13 +21,13 @@ export function ContactForm({ initial }: { initial: Omit<Draft, "message"> }) {
   const formRef = useRef<HTMLFormElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
 
-  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setD({ ...d, [k]: e.target.value });
+  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setD({ ...d, [k]: e.target.value });
   const described = (k: keyof Draft) => (errors[k] ? `contact-${k}-error` : undefined);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    const input = { name: d.name, email: d.email.trim(), phone: d.phone.trim() || null, orderNumber: d.orderNumber.trim() || null, message: d.message };
+    const input = { name: d.name, email: d.email.trim(), phone: d.phone.trim() || null, orderNumber: d.orderNumber.trim() || null, message: d.topic && d.message.trim() ? `[${d.topic}] ${d.message}` : d.message };
     const errs: Partial<Record<keyof Draft, string>> = {};
     const r = contactSchema.safeParse(input);
     if (!r.success) for (const i of r.error.issues) errs[String(i.path[0]) as keyof Draft] ??= i.message;
@@ -51,9 +53,9 @@ export function ContactForm({ initial }: { initial: Omit<Draft, "message"> }) {
     return (
       <div ref={doneRef} tabIndex={-1} role="status" className="mt-6 flex flex-col items-start gap-3 rounded-2xl bg-lime-50 p-6 focus:outline-none">
         <CheckCircle2 className="size-8 text-leaf-600" aria-hidden />
-        <h3 className="text-xl font-semibold text-forest-900">Thanks — your message has been sent</h3>
-        <p className="text-[0.9375rem] text-ink-soft">We&apos;ll reply to <span className="font-medium text-ink">{d.email}</span> as soon as we can.</p>
-        <Button variant="outline" size="sm" onClick={() => { setSent(false); setD({ ...d, message: "", orderNumber: "" }); }}>Send another message</Button>
+        <h3 className="text-xl font-semibold text-forest-900">Thanks! We reply within 2 hours, 7 AM – 10 PM.</h3>
+        <p className="text-[0.9375rem] text-ink-soft">For urgent quality issues, WhatsApp us. Meanwhile, <a href="/help" className="font-medium text-leaf-600 underline underline-offset-4">check the FAQ</a> — 80% answers are there.</p>
+        <Button variant="outline" size="sm" onClick={() => { setSent(false); setD({ ...d, message: "", orderNumber: "", topic: "" }); }}>Send another message</Button>
       </div>
     );
   }
@@ -72,6 +74,12 @@ export function ContactForm({ initial }: { initial: Omit<Draft, "message"> }) {
         </Field>
         <Field label="Order number (optional)" htmlFor="contact-order" error={errors.orderNumber} hint="If your message is about an order">
           <Input id="contact-order" value={d.orderNumber} onChange={set("orderNumber")} invalid={!!errors.orderNumber} aria-describedby={described("orderNumber")} maxLength={40} />
+        </Field>
+        <Field label="What is it about?" htmlFor="contact-topic" className="sm:col-span-2">
+          <select id="contact-topic" value={d.topic} onChange={set("topic")} className="h-11 w-full rounded-lg border border-line bg-white px-3 text-[0.9375rem] text-ink focus:border-forest-700 focus:outline-none focus:ring-2 focus:ring-forest-700/20">
+            <option value="">Choose a topic</option>
+            {TOPICS.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
         </Field>
         <Field label="Message" htmlFor="contact-message" error={errors.message} hint={`${d.message.trim().length}/2000`} className="sm:col-span-2">
           <Textarea id="contact-message" rows={6} value={d.message} onChange={set("message")} aria-invalid={!!errors.message || undefined} aria-describedby={described("message")} maxLength={2000} required />

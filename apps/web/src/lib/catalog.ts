@@ -222,13 +222,22 @@ export function bestSavingPct(p: ProductSummary): number {
   return listedPercentOff(p.variants);
 }
 
-/** Products whose first-shown pack is in stock and priced below its MRP (set in Admin) — biggest saving first. */
-export function dealsFrom(items: ProductSummary[]): ProductSummary[] {
+/** Deals rule (owner's brief): a real deal is ≥ 25% off MRP, or a combo / value pack. */
+export const DEAL_MIN_PCT = 25;
+export const DEALS_MAX = 15;
+const isCombo = (p: ProductSummary) => /combo|value\s*pack/i.test(`${p.categoryName} ${p.name}`);
+
+/**
+ * Today's deals: in-stock products whose shown pack is at least 25% below MRP, plus combos / value packs
+ * that are below MRP — biggest saving first, at most 15. Uses the same % as every card (listedPercentOff).
+ */
+export function dealsFrom(items: ProductSummary[], max = DEALS_MAX): ProductSummary[] {
   return items
     .filter((p) => p.inStock)
     .map((p) => ({ p, pct: bestSavingPct(p) }))
-    .filter((x) => x.pct >= 1)
+    .filter((x) => x.pct >= DEAL_MIN_PCT || (isCombo(x.p) && x.pct >= 1))
     .sort((a, b) => b.pct - a.pct || a.p.name.localeCompare(b.p.name))
+    .slice(0, max)
     .map((x) => x.p);
 }
 

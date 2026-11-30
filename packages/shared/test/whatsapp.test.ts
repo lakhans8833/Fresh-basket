@@ -51,9 +51,10 @@ describe("order message", () => {
   it("contains customer details, items, totals and is URL-encoded", () => {
     const msg = buildWhatsAppOrderMessage(order());
     expect(msg).toContain("Name: Lakhan Singh");
-    expect(msg).toContain("Mobile: +91 9876543210");
-    expect(msg).toContain("City / PIN: Faridabad - 121006");
-    expect(msg).toContain("1. Tomato (1 kg) × 2 = ₹80");
+    expect(msg).toContain("Phone: +91 9876543210");
+    expect(msg).toContain("PIN: 121006");
+    expect(msg.startsWith("*NEW ORDER - ")).toBe(true);
+    expect(msg).toContain("1. Tomato - 1 kg × 2 - ₹80");
     expect(msg).toContain("Delivery: ₹20");
     expect(msg).toContain("*Total: ₹120*");
     const url = buildWhatsAppOrderUrl("919876543210", order());
@@ -65,7 +66,7 @@ describe("order message", () => {
 
   it("marks unknown delivery charges and free delivery honestly", () => {
     expect(buildWhatsAppOrderMessage(order({ deliveryFee: null, total: 10000 }))).toContain("Delivery: to be confirmed");
-    expect(buildWhatsAppOrderMessage(order({ deliveryFee: 0, total: 10000 }))).toContain("Delivery: Free");
+    expect(buildWhatsAppOrderMessage(order({ deliveryFee: 0, total: 10000 }))).toContain("Delivery: FREE");
   });
 
   it("strips formatting and control characters from customer text", () => {

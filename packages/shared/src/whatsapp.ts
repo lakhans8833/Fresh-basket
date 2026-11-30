@@ -120,49 +120,48 @@ export function validateWhatsAppOrder(o: WhatsAppOrder): string | null {
   return null;
 }
 
-/** Plain-text order message (WhatsApp formatting: *bold*). */
+/**
+ * Plain-text order message (WhatsApp formatting: *bold*), in the owner's format:
+ *   NEW ORDER - Rams Fresh Basket / Order ID / numbered items / Subtotal | Delivery | Total /
+ *   Slot | Payment / Name, Address, PIN, Phone / "Please confirm my order".
+ */
 export function buildWhatsAppOrderMessage(o: WhatsAppOrder): string {
   const err = validateWhatsAppOrder(o);
   if (err) throw new Error(err);
   const c = o.customer;
   const lines: string[] = [];
-  lines.push(`*New order — ${cleanText(o.storeName, 60)}*`);
+  lines.push(`*NEW ORDER - ${cleanText(o.storeName, 60)}*`);
   lines.push(`Order ID: ${o.reference}`);
   lines.push("");
-  lines.push("*Customer*");
-  lines.push(`Name: ${cleanText(c.name, 80)}`);
-  lines.push(`Mobile: +91 ${c.phone}`);
-  lines.push(`Address: ${cleanText(c.address, 200)}`);
-  if (c.area) lines.push(`Area: ${cleanText(c.area, 80)}`);
-  lines.push(`City / PIN: ${cleanText(c.city, 60)} - ${c.pincode}`);
-  if (o.delivery) lines.push(`Delivery slot: ${cleanText(o.delivery, 80)}`);
-  lines.push("");
-  lines.push(`*Items (${o.lines.length})*`);
   o.lines.forEach((l, i) => {
-    const label = l.variantLabel ? ` (${cleanText(l.variantLabel, 30)})` : "";
-    lines.push(`${i + 1}. ${cleanText(l.name, 60)}${label} × ${l.quantity} = ${formatINR(l.lineTotal)}`);
+    const label = l.variantLabel ? ` - ${cleanText(l.variantLabel, 30)}` : "";
+    const qty = l.quantity > 1 ? ` × ${l.quantity}` : "";
+    lines.push(`${i + 1}. ${cleanText(l.name, 60)}${label}${qty} - ${formatINR(l.lineTotal)}`);
   });
   lines.push("");
-  lines.push(`Subtotal: ${formatINR(o.subtotal)}`);
-  if (o.discount > 0) lines.push(`Discount${o.couponCode ? ` (${cleanText(o.couponCode, 32)})` : ""}: −${formatINR(o.discount)}`);
-  lines.push(`Delivery: ${o.deliveryFee === null ? "to be confirmed" : o.deliveryFee === 0 ? "Free" : formatINR(o.deliveryFee)}`);
-  lines.push(`*Total: ${formatINR(o.total)}*${o.deliveryFee === null ? " + delivery" : ""}`);
-  if (o.paymentMethod) {
-    lines.push(`Payment: ${cleanText(o.paymentMethod, 60)}${o.paymentStatus && o.paymentStatus !== o.paymentMethod ? ` (${cleanText(o.paymentStatus, 40)})` : ""}`);
-  }
+  const delivery = o.deliveryFee === null ? "to be confirmed" : o.deliveryFee === 0 ? "FREE" : formatINR(o.deliveryFee);
+  const discount = o.discount > 0 ? ` | Discount${o.couponCode ? ` (${cleanText(o.couponCode, 32)})` : ""}: −${formatINR(o.discount)}` : "";
+  lines.push(`Subtotal: ${formatINR(o.subtotal)}${discount} | Delivery: ${delivery} | *Total: ${formatINR(o.total)}*${o.deliveryFee === null ? " + delivery" : ""}`);
+  const slotPay = [
+    o.delivery ? `Slot: ${cleanText(o.delivery, 80)}` : null,
+    o.paymentMethod ? `Payment: ${cleanText(o.paymentMethod, 60)}${o.paymentStatus && o.paymentStatus !== o.paymentMethod ? ` (${cleanText(o.paymentStatus, 40)})` : ""}` : null,
+  ].filter(Boolean);
+  if (slotPay.length) lines.push(slotPay.join(" | "));
   if (o.payLink) lines.push(`Pay online: ${o.payLink}`);
+  lines.push("");
+  lines.push(`Name: ${cleanText(c.name, 80)}`);
+  lines.push(`Address: ${cleanText(c.address, 200)}${c.area ? `, ${cleanText(c.area, 80)}` : ""}, ${cleanText(c.city, 60)}`);
+  lines.push(`PIN: ${c.pincode}`);
+  lines.push(`Phone: +91 ${c.phone}`);
   if (o.ifUnavailable) lines.push(`If an item isn't available: ${cleanText(o.ifUnavailable, 80)}`);
-  if (c.notes) {
-    lines.push("");
-    lines.push(`Notes: ${cleanText(c.notes, 200, true)}`);
-  }
+  if (c.notes) lines.push(`Notes: ${cleanText(c.notes, 200, true)}`);
   if (o.trackUrl) {
     lines.push("");
     lines.push(`Track order: ${o.trackUrl}`);
   }
   if (o.storeUrl) lines.push(`For the store (confirm / cancel): ${o.storeUrl}`);
   lines.push("");
-  lines.push(o.delivery ? "Please confirm my order. Thank you!" : "Please confirm availability and delivery time. Thank you!");
+  lines.push(o.delivery ? "Please confirm my order" : "Please confirm availability and delivery time");
   return lines.join("\n");
 }
 

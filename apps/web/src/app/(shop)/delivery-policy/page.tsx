@@ -32,6 +32,15 @@ const td = "px-3 py-3 sm:px-4 align-top";
 
 export default async function DeliveryPolicyPage() {
   const [s, areas, slots] = await Promise.all([getSettings(), listActiveDeliveryAreas(), listActiveSlots()]);
+  // Summary box from the SAME area table checkout uses: lowest minimum, fee range, main free-delivery amount.
+  const mins = areas.map((a) => a.minOrder);
+  const paidFees = areas.map((a) => a.fee).filter((f) => f > 0);
+  const frees = areas.map((a) => a.freeAbove).filter((x): x is number => x !== null);
+  const mainFree = frees.length ? Math.min(...frees) : null;
+  const minOrder = mins.length ? Math.min(...mins) : s.defaultMinOrder;
+  const feeText = paidFees.length ? (Math.min(...paidFees) === Math.max(...paidFees) ? formatINR(paidFees[0]!) : `${formatINR(Math.min(...paidFees))}–${formatINR(Math.max(...paidFees))}`) : "Free";
+  /** An area whose free-delivery amount is higher than the main one gets the owner's explanation. */
+  const farNote = (a: { freeAbove: number | null }) => (mainFree !== null && a.freeAbove !== null && a.freeAbove > mainFree ? "Far area — higher free-delivery threshold" : null);
 
   return (
     <InfoPage
@@ -39,6 +48,13 @@ export default async function DeliveryPolicyPage() {
       title="Delivery policy"
       intro="Where we deliver, when, and what it costs. The tables below are always up to date with what checkout uses."
     >
+      {areas.length ? (
+        <dl className="mb-8 grid grid-cols-3 divide-x divide-line rounded-[var(--radius-card)] border border-line bg-lime-50 text-center">
+          <div className="p-3 sm:p-4"><dt className="text-xs font-semibold uppercase tracking-wide text-muted">Min order</dt><dd className="mt-1 text-lg font-bold tabular-nums text-forest-900">{minOrder ? formatINR(minOrder) : "None"}</dd></div>
+          <div className="p-3 sm:p-4"><dt className="text-xs font-semibold uppercase tracking-wide text-muted">Delivery</dt><dd className="mt-1 text-lg font-bold tabular-nums text-forest-900">{feeText}</dd></div>
+          <div className="p-3 sm:p-4"><dt className="text-xs font-semibold uppercase tracking-wide text-muted">Free above</dt><dd className="mt-1 text-lg font-bold tabular-nums text-forest-900">{mainFree !== null ? formatINR(mainFree) : "—"}</dd></div>
+        </dl>
+      ) : null}
       <section aria-labelledby="areas-h">
         <h2 id="areas-h" className="text-[1.375rem] font-semibold text-forest-900">Delivery areas</h2>
         <p className="mt-1 text-[0.9375rem] text-ink-soft">
@@ -52,6 +68,7 @@ export default async function DeliveryPolicyPage() {
               <li key={a.id} className="rounded-2xl border border-line bg-white p-4">
                 <p className="font-semibold text-ink"><span className="tabular-nums">{a.pincode}</span> · {a.areaName}</p>
                 <p className="text-sm text-muted">{a.city}</p>
+                {farNote(a) ? <p className="mt-1 text-xs font-medium text-amber">{farNote(a)}</p> : null}
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
                   <div><dt className="text-xs text-muted">Delivery fee</dt><dd className="font-medium tabular-nums">{a.fee ? formatINR(a.fee) : "Free"}</dd></div>
                   <div><dt className="text-xs text-muted">Free above</dt><dd className="font-medium tabular-nums">{a.freeAbove !== null ? formatINR(a.freeAbove) : "—"}</dd></div>
@@ -76,7 +93,7 @@ export default async function DeliveryPolicyPage() {
                 {areas.map((a) => (
                   <tr key={a.id}>
                     <th scope="row" className={`${td} text-left font-semibold tabular-nums text-ink`}>{a.pincode}</th>
-                    <td className={td}><span className="text-ink">{a.areaName}</span><span className="block text-sm text-muted">{a.city}</span></td>
+                    <td className={td}><span className="text-ink">{a.areaName}</span><span className="block text-sm text-muted">{a.city}</span>{farNote(a) ? <span className="block text-xs font-medium text-amber">{farNote(a)}</span> : null}</td>
                     <td className={`${td} text-right tabular-nums`}>{a.fee ? formatINR(a.fee) : "Free"}</td>
                     <td className={`${td} text-right tabular-nums`}>{a.freeAbove !== null ? formatINR(a.freeAbove) : "—"}</td>
                     <td className={`${td} text-right tabular-nums`}>{a.minOrder ? formatINR(a.minOrder) : "None"}</td>
