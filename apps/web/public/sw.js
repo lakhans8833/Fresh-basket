@@ -5,9 +5,11 @@
  *  - When the phone is offline, page navigations show /offline.html instead of the browser error.
  *  - It never caches pages, prices, the cart API, checkout, account or admin — those always need
  *    the network, so customers never see stale prices or someone else's data.
+ *  - Web Push: shows opt-in notifications (title/body/link only — never order, address or payment details) and
+ *    opens or focuses a page of THIS site when one is tapped.
  * Bump VERSION when this file changes.
  */
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = `rafb-static-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon-512.png"];
@@ -83,4 +85,51 @@ self.addEventListener("fetch", (event) => {
     );
   }
   // Everything else (API, RSC data, pages) goes straight to the network.
+});
+
+/* ---------- Web Push (opt-in; see components/pwa/notify-center.tsx and lib/push.ts) ---------- */
+
+/** Only paths on this site may be opened from a notification. */
+function safePath(p) {
+  return typeof p === "string" && /^\/(?!\/)[A-Za-z0-9\-/_?=&.%]*$/.test(p) && p.length <= 200 && p.indexOf("\\") === -1 ? p : "/";
+}
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {}; // malformed payload: show the generic notification below
+  }
+  const title = typeof data.title === "string" && data.title.trim() ? data.title.slice(0, 80) : "Rams Fresh Basket";
+  const body = typeof data.body === "string" ? data.body.slice(0, 180) : "Fresh picks are here — browse today's vegetables.";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: typeof data.tag === "string" ? data.tag.slice(0, 40) : "rfb",
+      data: { url: safePath(data.url) },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(safePath(event.notification.data && event.notification.data.url), self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      const shop = wins.find((w) => {
+        const u = new URL(w.url);
+        return u.origin === self.location.origin && !u.pathname.startsWith("/admin") && "focus" in w;
+      });
+      if (shop) {
+        return shop
+          .focus()
+          .then((c) => (c && "navigate" in c ? c.navigate(target) : c))
+          .catch(() => self.clients.openWindow(target));
+      }
+      return self.clients.openWindow(target);
+    }),
+  );
 });

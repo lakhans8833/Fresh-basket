@@ -23,7 +23,8 @@ export async function generateMetadata(): Promise<Metadata> {
   // so Google never has to guess it. Pages override title/description/canonical via lib/seo.ts.
   const site = storeConfig.siteName;
   const defaultTitle = `Fresh Fruits & Vegetables in ${storeConfig.defaultCity} | ${site}`;
-  const description = `Order fresh fruits and vegetables online from ${site}. Enjoy quality produce, free home delivery and cash on delivery in ${storeConfig.serviceArea}.`;
+  // B01: no unconditional "free home delivery" — the threshold lives in Admin → Delivery and is stated where it's known.
+  const description = `Order fresh fruits and vegetables online from ${site} in ${storeConfig.serviceArea}. Choose a delivery slot, order on WhatsApp and pay on delivery.`;
   return {
     metadataBase: new URL(storeConfig.siteUrl),
     title: { default: defaultTitle, template: `%s | ${site}` },

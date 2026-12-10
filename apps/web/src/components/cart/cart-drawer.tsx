@@ -207,22 +207,22 @@ function CartDrawer({ onClose, whatsappEnabled }: { onClose: () => void; whatsap
             </div>
 
             <div className="space-y-2 border-t border-line bg-white p-3">
-              {whatsappEnabled ? (
-                <button type="button" disabled={!canContinue} onClick={() => go("/order")} className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-whatsapp-dark font-semibold text-whatsapp-dark hover:bg-lime-50 disabled:opacity-50">
-                  <WhatsAppIcon className="size-5" /> Order on WhatsApp
-                </button>
-              ) : null}
+              {/* B06: with WhatsApp set up, the one order button goes to the WhatsApp order form (no second checkout path). */}
               <button
                 type="button"
                 disabled={!canContinue}
-                onClick={() => go("/checkout")}
+                onClick={() => go(whatsappEnabled ? "/order" : "/checkout")}
                 className="flex h-14 w-full items-center justify-between rounded-lg bg-leaf-600 px-4 text-white hover:bg-forest-700 disabled:cursor-not-allowed disabled:bg-sage-200 disabled:text-muted"
               >
                 <span className="text-left leading-tight">
                   <span className="block text-base font-bold tabular-nums">{formatINR(grand)}</span>
                   <span className="text-[0.6875rem] font-semibold uppercase tracking-wide opacity-85">Total</span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-base font-bold">Proceed to checkout <ChevronRight className="size-5" aria-hidden /></span>
+                {whatsappEnabled ? (
+                  <span className="inline-flex items-center gap-1.5 text-base font-bold"><WhatsAppIcon className="size-5" /> Order on WhatsApp <ChevronRight className="size-5" aria-hidden /></span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-base font-bold">Proceed to checkout <ChevronRight className="size-5" aria-hidden /></span>
+                )}
               </button>
             </div>
           </>

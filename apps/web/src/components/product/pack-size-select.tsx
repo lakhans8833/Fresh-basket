@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { formatINR, unitPriceLabel, type ProductSummary } from "@freshbasket/shared";
 import { percentOff } from "../ui/price";
@@ -18,6 +19,8 @@ export function PackSizeSelect({
 }: { product: ProductSummary; value: string; onChange: (id: string) => void; className?: string; /** Small chip (shop cards); the list opens as a sheet on phones. */ compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  /** Where the list is drawn. It is portalled to <body> so a scrolling row (home rails) can't clip it. */
+  const [pos, setPos] = useState<CSSProperties | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -25,14 +28,45 @@ export function PackSizeSelect({
   const variants = product.variants;
   const selected = variants.find((v) => v.id === value) ?? variants[0];
 
+  // Place the list next to its button (below, or above when there's no room). Compact chips on phones keep
+  // the bottom sheet. Bug fixed (11 Dec 2026): inside the horizontally scrolling home rails the list was
+  // clipped by the row, and focusing it scrolled the whole row up, hiding the product photos and names.
+  function placeList(): CSSProperties | null {
+    const b = btnRef.current?.getBoundingClientRect();
+    if (!b) return null;
+    if (compact && !window.matchMedia("(min-width: 640px)").matches) {
+      return { position: "fixed", left: 12, right: 12, bottom: 80, maxHeight: "60vh" };
+    }
+    const width = Math.max(compact ? 224 : 208, b.width);
+    const left = Math.min(Math.max(8, b.left), window.innerWidth - width - 8);
+    const below = window.innerHeight - b.bottom - 12, above = b.top - 12;
+    const up = below < 240 && above > below;
+    return up
+      ? { position: "fixed", left, width, bottom: window.innerHeight - b.top + 4, maxHeight: Math.min(420, above) }
+      : { position: "fixed", left, width, top: b.bottom + 4, maxHeight: Math.min(420, below) };
+  }
+
   useEffect(() => {
     if (!open) return;
+    const inside = (t: EventTarget | null) => rootRef.current?.contains(t as Node) || listRef.current?.contains(t as Node);
     const onDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      if (!inside(e.target)) setOpen(false);
     };
+    // The page (or a rail) scrolling away from the button closes the list, like a native select.
+    const onScroll = (e: Event) => {
+      if (!inside(e.target)) setOpen(false);
+    };
+    const onResize = () => setPos(placeList());
     document.addEventListener("pointerdown", onDown);
-    listRef.current?.focus();
-    return () => document.removeEventListener("pointerdown", onDown);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    listRef.current?.focus({ preventScroll: true }); // never scroll the row to reach the list
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- placeList reads refs only
   }, [open]);
 
   if (!selected) return null;
@@ -48,6 +82,7 @@ export function PackSizeSelect({
 
   function openList() {
     setActive(Math.max(0, variants.findIndex((v) => v.id === selected!.id)));
+    setPos(placeList());
     setOpen(true);
   }
   function choose(v: Variant) {
@@ -87,7 +122,7 @@ export function PackSizeSelect({
         <ChevronDown className={cn(compact ? "size-3.5" : "size-4", "shrink-0 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
 
-      {open ? (
+      {open && pos ? createPortal(
         <ul
           ref={listRef}
           id={listId}
@@ -96,12 +131,8 @@ export function PackSizeSelect({
           aria-label={`Pack sizes for ${product.name}`}
           aria-activedescendant={`${listId}-${active}`}
           onKeyDown={onListKey}
-          className={cn(
-            "z-30 max-h-72 space-y-1.5 overflow-y-auto rounded-xl border border-line bg-white p-2 shadow-[var(--shadow-lift)] outline-none",
-            compact
-              ? "fixed inset-x-3 bottom-20 z-50 max-h-[60vh] sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-1 sm:w-56"
-              : "absolute left-0 right-0 top-full mt-1 min-w-[13rem]",
-          )}
+          style={pos}
+          className="z-[80] space-y-1.5 overflow-y-auto rounded-xl border border-line bg-white p-2 shadow-[var(--shadow-lift)] outline-none"
         >
           {variants.map((v, i) => {
             const pct = percentOff(v.price, v.mrp);
@@ -116,26 +147,32 @@ export function PackSizeSelect({
                 onPointerEnter={() => setActive(i)}
                 onClick={() => choose(v)}
                 className={cn(
-                  "flex cursor-pointer items-start justify-between gap-2 rounded-lg border px-3 py-2",
+                  "flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2",
                   isSel ? "border-leaf-600 bg-lime-50/60" : "border-line",
                   i === active && !isSel && "bg-sage-50",
                 )}
               >
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-ink">{v.label}</span>
-                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    {pct ? <span className="rounded bg-lime-100 px-1.5 py-px text-[0.6875rem] font-semibold text-forest-800">{pct}% OFF</span> : null}
-                    <span className="text-[0.9375rem] font-bold tabular-nums text-ink">{formatINR(v.price)}</span>
-                    {v.mrp && v.mrp > v.price ? <s className="text-xs text-muted tabular-nums">{formatINR(v.mrp)}</s> : null}
+                {/* Compact row: size + price on one line, % off and ₹/kg under it — 4 sizes fit without scrolling. */}
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-semibold text-ink">{v.label}</span>
+                    <span className="flex items-baseline gap-1.5">
+                      {v.mrp && v.mrp > v.price ? <s className="text-xs text-muted tabular-nums">{formatINR(v.mrp)}</s> : null}
+                      <span className="text-[0.9375rem] font-bold tabular-nums text-ink">{formatINR(v.price)}</span>
+                    </span>
                   </span>
-                  {unitPriceLabel(v.price, v.label) ? <span className="mt-0.5 block text-[0.6875rem] tabular-nums text-muted">{unitPriceLabel(v.price, v.label)}</span> : null}
-                  {out ? <span className="mt-0.5 block text-xs font-medium text-danger">Out of stock</span> : null}
+                  <span className="mt-0.5 flex items-center gap-2 text-[0.6875rem] tabular-nums text-muted">
+                    {pct ? <span className="rounded bg-lime-100 px-1.5 py-px font-semibold text-forest-800">{pct}% OFF</span> : null}
+                    {unitPriceLabel(v.price, v.label) ? <span>{unitPriceLabel(v.price, v.label)}</span> : null}
+                    {out ? <span className="font-medium text-danger">Out of stock</span> : null}
+                  </span>
                 </span>
-                {isSel ? <Check className="mt-0.5 size-5 shrink-0 text-leaf-600" aria-hidden /> : null}
+                {isSel ? <Check className="size-4 shrink-0 text-leaf-600" aria-hidden /> : <span className="size-4 shrink-0" aria-hidden />}
               </li>
             );
           })}
-        </ul>
+        </ul>,
+        document.body,
       ) : null}
     </div>
   );

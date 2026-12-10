@@ -229,7 +229,7 @@ function Editor({ initial }: { initial: StoreSettings }) {
             <p className="mt-1.5 text-[0.8125rem] text-muted">PNG with a transparent background works best. Without a logo, the store name is shown in the brand typeface.</p>
           </div>
           <Field label="Announcement bar" htmlFor="st-announcement" error={errors.announcement} hint={`${f.announcement.length}/160 · Leave empty to hide the bar`} className="sm:col-span-2">
-            <Input id="st-announcement" value={f.announcement} maxLength={160} onChange={(e) => set({ announcement: e.target.value })} placeholder="Free delivery on orders above ₹499 this week!" />
+            <Input id="st-announcement" value={f.announcement} maxLength={160} onChange={(e) => set({ announcement: e.target.value })} placeholder="Fresh methi and palak in season this week!" />
           </Field>
         </div>
       </Card>

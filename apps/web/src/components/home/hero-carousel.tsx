@@ -183,7 +183,8 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                   </p>
                   <h2 className="mt-2.5 text-[1.6rem] font-bold leading-[1.1] text-forest-800 sm:text-[2rem] lg:text-[2.4rem]">
                     {s.title[0]}
-                    {s.title[1] ? <span className="block text-forest-900">{s.title[1]}</span> : null}
+                    {/* The space keeps the heading's text "Order on WhatsApp in One Tap" (not "WhatsAppin") for search engines and screen readers. */}
+                    {s.title[1] ? <>{" "}<span className="block text-forest-900">{s.title[1]}</span></> : null}
                   </h2>
                   <p className="mt-1.5 line-clamp-2 text-sm font-medium text-ink-soft sm:text-base">{s.subtitle}</p>
                   <div className="mt-4 flex flex-wrap items-center gap-2">

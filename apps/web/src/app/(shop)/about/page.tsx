@@ -9,9 +9,9 @@ import { InfoPage } from "@/components/info/info-page";
 import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = pageMetadata({
-  title: `About Us — Fresh Vegetables Home Delivery in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
+  title: `About ${storeConfig.siteName} | Fresh Produce in ${storeConfig.defaultCity}`,
   absoluteTitle: true,
-  description: `${storeConfig.siteName} is ${storeConfig.defaultCity}'s fresh sabzi shop: fresh from the mandi every morning, packed and delivered same-day to your home. Pay by cash or UPI on delivery.`,
+  description: `Meet ${storeConfig.siteName}, founded by Ram Autar, for fresh fruit and vegetable home delivery in ${storeConfig.defaultCity}. ${storeConfig.defaultCity} Ki Mandi, Ab Aapke Ghar. Order on WhatsApp.`,
   path: "/about",
 });
 

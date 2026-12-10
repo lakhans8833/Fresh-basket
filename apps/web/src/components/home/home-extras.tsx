@@ -67,7 +67,7 @@ export function HowItWorks3({ whatsapp }: { whatsapp: boolean }) {
   const steps = [
     { title: "Choose Sabzi", text: "Browse by category, pick the pack size and tap Add." },
     { title: "Choose Slot", text: "Pick a delivery slot that suits you." },
-    whatsapp ? { title: "Send on WhatsApp", text: "Your order goes to us on WhatsApp — we confirm within 10 minutes." } : { title: "Place your order", text: "Check out in a minute — we confirm and deliver." },
+    whatsapp ? { title: "Send on WhatsApp", text: "Your order goes to us on WhatsApp — we reply on WhatsApp to confirm it." } : { title: "Place your order", text: "Check out in a minute — we confirm and deliver." },
   ];
   return (
     <section aria-labelledby="how" className="container-page mt-12 md:mt-16">
@@ -139,7 +139,7 @@ export function homeFaqs(opts: { areas: DeliveryArea[]; slots: SlotRule[]; defau
   const pay = [opts.codEnabled ? PAY_ON_DELIVERY.title.toLowerCase() : null, opts.upi ? "UPI to our UPI ID before delivery" : null].filter(Boolean).join(", or ");
   return [
     { q: "Which areas do you deliver to?", a: names.length ? `We deliver to ${names.join(", ")} (PIN ${pins.join(", ")}). Check your PIN above — the full list is on the Delivery policy page.` : "Check your PIN code above to see if we deliver to you." },
-    { q: "Is there a minimum order?", a: `${minOrder ? `Yes, the minimum order is ${formatINR(minOrder)}.` : "No minimum order."}${frees.length ? ` Delivery is FREE above ${formatINR(Math.min(...frees))}.` : ""}` },
+    { q: "Is there a minimum order?", a: `${minOrder ? `Yes, the minimum order is ${formatINR(minOrder)}.` : "No minimum order."}${frees.length ? ` Delivery is FREE on orders of ${formatINR(Math.min(...frees))} or more.` : ""}` },
     { q: "How fresh is the sabzi?", a: "We buy fresh from the mandi every morning and pack your order the same day. If anything isn't fresh, WhatsApp us a photo within 6 hours of delivery for a replacement or refund." },
     { q: "How can I pay?", a: pay ? `You can pay by ${pay}.` : "Payment options are shown at checkout." },
     { q: "What are the delivery slots?", a: opts.slots.length ? `${opts.slots.map((s) => `${s.label} ${formatSlotTime(s.startTime)}–${formatSlotTime(s.endTime)}`).join(", ")}. Each slot closes for orders before it starts — times are on the Delivery policy page.` : "Delivery slots are shown at checkout." },

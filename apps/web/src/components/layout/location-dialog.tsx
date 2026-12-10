@@ -18,7 +18,16 @@ function slotDay(date: string) {
   return new Date(`${date}T00:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 }
 
+/**
+ * B09: the header (twice) and the cart each own a LocationDialog. Rendering the <dialog> only while it is open
+ * keeps the page to ONE "Where should we deliver?" heading and one id="loc-title"/"pin-check" (duplicate ids
+ * and hidden duplicate headings were flagged in the audit). The inner dialog opens itself on mount.
+ */
 export function LocationDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return open ? <LocationDialogPanel open onClose={onClose} /> : null;
+}
+
+function LocationDialogPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { location, setLocation } = useCart();
   const [pin, setPin] = useState(location?.pincode ?? "");

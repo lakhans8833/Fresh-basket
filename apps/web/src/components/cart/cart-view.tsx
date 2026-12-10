@@ -203,10 +203,13 @@ export function CartView({ whatsappEnabled }: { whatsappEnabled: boolean }) {
                   <Button size="lg" className="w-full rounded-xl text-lg" disabled={!canContinue} onClick={() => router.push("/order")}>
                     <WhatsAppIcon className="size-6" /> Order on WhatsApp
                   </Button>
-                  <p className="-mt-2 text-center text-xs text-muted">Send your order details to us on WhatsApp</p>
-                  <Button variant="outline" size="lg" className="w-full rounded-xl border-forest-800 text-forest-800" disabled={!canContinue} onClick={() => router.push("/checkout")}>
-                    <ShoppingCart className="size-5" aria-hidden /> Proceed to Checkout
-                  </Button>
+                  <p className="-mt-2 text-center text-xs text-muted">Send your order details to us on WhatsApp. Pay by cash or UPI on delivery.</p>
+                  {/* B06: WhatsApp is the only way to complete an order, so there is no second "Proceed to Checkout" path. */}
+                  <p className="text-center text-xs text-muted">
+                    <Link href="/delivery-policy" className="underline-offset-2 hover:underline">Delivery areas &amp; slots</Link>
+                    {" · "}<Link href="/returns" className="underline-offset-2 hover:underline">Returns</Link>
+                    {" · "}<Link href="/help" className="underline-offset-2 hover:underline">Help</Link>
+                  </p>
                 </>
               ) : (
                 <Button size="lg" className="w-full rounded-xl" disabled={!canContinue} onClick={() => router.push("/checkout")}>

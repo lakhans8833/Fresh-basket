@@ -33,24 +33,54 @@ function withCors(req: NextRequest, res: NextResponse) {
 // FB-26: unknown product/category addresses answer a real 404 (see lib/known-slugs.ts). The list comes
 // from this site's own cached /api/catalog/slugs; every failure means "can't tell" → the page renders.
 let slugOrigin = "";
+/**
+ * Live check (11 Dec 2026): /product/does-not-exist-xyz answered 200 on production although
+ * /api/catalog/slugs works from outside — behind nginx the public origin the proxy sees is not reliably
+ * reachable from the server itself, so the list never loaded and the 404 fell open (GSC: 209 soft 404s).
+ * Ask this same Node server over loopback first (SLUG_ORIGIN overrides), then the public origin.
+ */
+export function slugOrigins(publicOrigin: string, env: Record<string, string | undefined> = process.env): string[] {
+  const list = [env.SLUG_ORIGIN, env.PORT || env.NODE_ENV === "production" ? `http://127.0.0.1:${env.PORT || 3000}` : undefined, publicOrigin];
+  return [...new Set(list.filter((o): o is string => !!o))];
+}
 const knownSlug = createSlugCache(async () => {
-  try {
-    const res = await fetch(new URL("/api/catalog/slugs", slugOrigin), {
-      signal: AbortSignal.timeout(2_000),
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (!res.headers.get("content-type")?.includes("application/json")) throw new Error(`HTTP ${res.status} but not JSON (a login/protection page?)`);
-    return await res.json();
-  } catch (e) {
-    // Fail open (pages render as before), but say why.
-    console.warn("[proxy] slug list unavailable, unknown-slug 404s off:", e instanceof Error ? e.message : "error");
-    throw e;
+  let last: unknown;
+  for (const origin of slugOrigins(slugOrigin)) {
+    try {
+      const res = await fetch(new URL("/api/catalog/slugs", origin), {
+        signal: AbortSignal.timeout(2_000),
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.headers.get("content-type")?.includes("application/json")) throw new Error(`HTTP ${res.status} but not JSON (a login/protection page?)`);
+      return await res.json();
+    } catch (e) {
+      last = e;
+    }
   }
+  // Fail open (pages render as before), but say why.
+  console.warn("[proxy] slug list unavailable, unknown-slug 404s off:", last instanceof Error ? last.message : "error");
+  throw last;
 });
+
+/**
+ * R05: the www host answers with ONE permanent (308) hop to https://ramsfreshbasket.com, same path and query.
+ * next.config.ts has the same rule for requests whose Host header is www; behind a reverse proxy (Hostinger)
+ * Next may only see the public host in X-Forwarded-Host, which this check covers. Only GET/HEAD: a POST
+ * (webhook, form) is never bounced between hosts.
+ */
+const WWW_HOST = "www.ramsfreshbasket.com";
+export function wwwRedirectTarget(req: Pick<NextRequest, "method" | "headers" | "nextUrl">): string | null {
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(",")[0]!.trim().toLowerCase().replace(/:\d+$/, "");
+  if (host !== WWW_HOST) return null;
+  return `https://ramsfreshbasket.com${req.nextUrl.pathname}${req.nextUrl.search}`;
+}
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  const www = wwwRedirectTarget(req);
+  if (www) return NextResponse.redirect(www, 308);
   // An email link that failed (used twice / too old) or wasn't allowed to return to its page
   // arrives on any page with ?error_code=… — send it to the sign-in page, which explains what to do.
   // /auth/callback handles its own errors (it knows the link type and keeps `next`). Only the

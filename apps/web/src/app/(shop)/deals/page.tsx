@@ -9,8 +9,9 @@ import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Today's Deals on Fresh Fruits & Vegetables",
-  description: `Today's best deals at ${storeConfig.siteName}: fresh fruits and vegetables 25% or more below MRP, plus combo packs. Prices updated at 7 AM daily. Home delivery in ${storeConfig.serviceArea}.`,
+  title: `Fruit & Vegetable Deals in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
+  absoluteTitle: true,
+  description: `Explore current fruit and vegetable offers at ${storeConfig.siteName} in ${storeConfig.defaultCity}. Check available packs and prices, order on WhatsApp and pay on delivery.`,
   path: "/deals",
 });
 

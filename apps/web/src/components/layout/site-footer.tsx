@@ -6,6 +6,7 @@ import type { Category, StoreSettings } from "@freshbasket/shared";
 import { Logo } from "./logo";
 import { NewsletterForm } from "./newsletter-form";
 import { InstallAppButton } from "./install-app";
+import { NotificationsFooterLink } from "@/components/pwa/notify-center";
 
 function SocialIcon({ kind }: { kind: "instagram" | "facebook" | "youtube" | "x" }) {
   const paths: Record<typeof kind, React.ReactNode> = {
@@ -46,8 +47,8 @@ function PaymentChip({ icon, label }: { icon: React.ReactNode; label: string }) 
 }
 
 export function SiteFooter({
-  settings, categories, paymentMethods, serviceArea,
-}: { settings: StoreSettings; categories: Category[]; paymentMethods: string[]; serviceArea: string }) {
+  settings, categories, paymentMethods, serviceArea, pushEnabled = false,
+}: { settings: StoreSettings; categories: Category[]; paymentMethods: string[]; serviceArea: string; pushEnabled?: boolean }) {
   const socials = (Object.keys(settings.social) as (keyof StoreSettings["social"])[]).filter((k) => settings.social[k]);
   // The store's phone number is not shown anywhere on the site (owner's choice, 4 Nov 2026); WhatsApp
   // chat stays, without the number written out.
@@ -113,7 +114,8 @@ export function SiteFooter({
                 ))}
               </ul>
             ) : null}
-            <InstallAppButton storeName={settings.storeName} />
+            <InstallAppButton />
+            <NotificationsFooterLink enabled={pushEnabled} />
           </div>
 
           <nav aria-labelledby="f-shop">

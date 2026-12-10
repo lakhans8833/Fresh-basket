@@ -13,6 +13,12 @@ export const INDEXES = {
   ],
   profiles: [{ key: { email: 1 }, name: "profiles_email_idx", collation: { locale: "en", strength: 2 } }, { key: { role: 1 }, name: "profiles_role_idx" }],
   categories: [{ key: { slug: 1 }, unique: true, name: "categories_slug_key" }],
+  push_subscriptions: [
+    { key: { status: 1, categories: 1 }, name: "push_subscriptions_audience_idx" },
+    { key: { user_id: 1 }, name: "push_subscriptions_user_idx" },
+  ],
+  // _id = "<category>:<IST day>" already makes a second promotional send that day impossible.
+  push_campaigns: [{ key: { created_at: -1 }, name: "push_campaigns_created_idx" }],
   products: [
     { key: { slug: 1 }, unique: true, name: "products_slug_key" },
     { key: { category_id: 1, active: 1 }, name: "products_category_idx" },

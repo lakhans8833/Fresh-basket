@@ -132,6 +132,18 @@ export interface PaymentEventDoc {
   _id: ObjectId; provider: string; event_id: string; event_type: string; payload: unknown; result: string | null; received_at: Date;
 }
 
+/** Web Push subscription (lib/push.ts). _id = sha256(endpoint). Endpoint + keys are confidential: never logged or listed. */
+export interface PushSubscriptionDoc {
+  _id: string; endpoint: string; keys: { p256dh: string; auth: string }; categories: string[];
+  status: "active" | "revoked"; user_id: Uuid | null; consent_at: Date; created_at: Date; updated_at: Date;
+  last_seen_at: Date; last_sent_at: Date | null; fail_count: number;
+}
+/** One row per promotional send (dedupe: one per category per IST day). */
+export interface PushCampaignDoc {
+  _id: string; category: string; ist_day: string; title: string; body: string; url: string; sent_by: Uuid;
+  created_at: Date; audience: number; delivered: number; removed: number; failed: number;
+}
+
 export interface NewsletterDoc { _id: Uuid; email: string; email_lower: string; created_at: Date }
 
 export interface SupportMessageDoc {
@@ -199,6 +211,8 @@ export interface Collections {
   payments: PaymentDoc;
   payment_events: PaymentEventDoc;
   newsletter_subscribers: NewsletterDoc;
+  push_subscriptions: PushSubscriptionDoc;
+  push_campaigns: PushCampaignDoc;
   support_messages: SupportMessageDoc;
   promo_banners: PromoBannerDoc;
   product_reviews: ReviewDoc;
