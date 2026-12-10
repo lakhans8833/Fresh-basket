@@ -87,3 +87,9 @@ describe("push security rules (PUSH-06, PUSH-08)", () => {
     expect(looksPersonal("Reply to ram@example.com")).toBe(true);
   });
 });
+
+describe("/app landing page", () => {
+  it("is a page where the install card may appear", () => {
+    expect(promoAllowedOn("/app")).toBe(true);
+  });
+});

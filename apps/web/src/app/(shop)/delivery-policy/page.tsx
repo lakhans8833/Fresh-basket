@@ -13,9 +13,9 @@ import { InfoPage } from "@/components/info/info-page";
 export async function generateMetadata(): Promise<Metadata> {
   const phrase = deliveryPhrase(await loadDeliveryFacts(), { fees: true });
   return pageMetadata({
-    title: `Delivery Policy & Slots in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
+    title: `Vegetable Home Delivery in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
     absoluteTitle: true,
-    description: `Read ${storeConfig.siteName} delivery rules in ${storeConfig.defaultCity}${phrase ? `: ${phrase.replace(/^Min/, "minimum")}` : ""}. Check slot timings and delivery areas.`,
+    description: `Vegetable home delivery in ${storeConfig.defaultCity} by ${storeConfig.siteName}${phrase ? `: ${phrase.replace(/^Min/, "minimum")}` : ""}. Check delivery areas and slot timings.`,
     path: "/delivery-policy",
   });
 }

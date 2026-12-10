@@ -133,6 +133,7 @@ export function SiteFooter({
             <h2 id="f-help" className={headCls}>Help</h2>
             <ul className="mt-4 space-y-2.5 text-[0.9375rem] text-white/80">
               <li><Link className={linkCls} href="/about">About us</Link></li>
+              <li><Link className={linkCls} href="/app">Get the app</Link></li>
               <li><Link className={linkCls} href="/contact">Contact</Link></li>
               <li><Link className={linkCls} href="/help">FAQs</Link></li>
               <li><Link className={linkCls} href="/delivery-policy">Delivery areas &amp; charges</Link></li>

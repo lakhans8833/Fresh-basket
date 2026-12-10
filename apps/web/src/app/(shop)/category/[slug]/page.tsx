@@ -18,10 +18,13 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const c = await findCategory(slug);
   if (!c) return { title: "Category not found", robots: { index: false } };
+  // "Fresh Fruits" must not become "Buy Fresh Fresh Fruits".
+  const kw = c.name.replace(/^fresh\s+/i, "");
   const meta = pageMetadata({
-    title: `${c.name} in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
+    // Target keyword per category: "Buy fresh <category> online Faridabad" (owner's keyword plan, 11 Dec 2026).
+    title: `Buy Fresh ${kw} Online in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
     absoluteTitle: true,
-    description: `Shop ${c.name.toLowerCase()} at ${storeConfig.siteName} in ${storeConfig.defaultCity}. View current prices and pack sizes, select your produce and order for delivery on WhatsApp.`,
+    description: `Buy fresh ${kw.toLowerCase()} online in ${storeConfig.defaultCity} from ${storeConfig.siteName}. Check today's prices and pack sizes, order on WhatsApp and get doorstep delivery.`,
     path: `/category/${c.slug}`,
     images: c.imageUrl ? [{ url: c.imageUrl, alt: c.name }] : undefined,
   });

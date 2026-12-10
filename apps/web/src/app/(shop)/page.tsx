@@ -12,34 +12,39 @@ import { DeliveryCharges, faqJsonLd, HeroIntro, HomeFaq, homeFaqs, HowItWorks3, 
 import { PromoStrip } from "@/components/home/promo-strip";
 import { buildStoreJsonLd, jsonLdString } from "@/lib/structured-data";
 import { pageMetadata } from "@/lib/seo";
-import { homeDescription } from "@/lib/delivery-facts";
-import { loadDeliveryFacts } from "@/lib/delivery-facts-server";
 
 // Home: absolute title with the keyword first and the brand last, canonical "/", full OG set.
 // B01: the description states the minimum order and free-delivery threshold read from Admin → Delivery
 // (the same records checkout uses), never an unconditional "free home delivery".
 export async function generateMetadata(): Promise<Metadata> {
-  const [facts, settings] = await Promise.all([loadDeliveryFacts(), getSettings().catch(() => null)]);
-  const description = homeDescription(facts, { site: storeConfig.siteName, city: storeConfig.defaultCity, codEnabled: settings?.codEnabled !== false });
+  const settings = await getSettings().catch(() => null);
+  // Owner's SEO copy (11 Dec 2026). "Cash on delivery" is stated only while COD is switched on in Admin.
+  const cod = settings?.codEnabled !== false;
   const meta = pageMetadata({
     title: `Fresh Fruits & Vegetables in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
     absoluteTitle: true,
-    description,
+    description: cod
+      ? `Buy fresh fruits and vegetables online in ${storeConfig.defaultCity} from ${storeConfig.siteName}. Enjoy quality produce, doorstep delivery and cash on delivery. Order today!`
+      : `Buy fresh fruits and vegetables online in ${storeConfig.defaultCity} from ${storeConfig.siteName}. Enjoy quality produce and doorstep delivery. Order today!`,
     path: "/",
   });
-  // Spec §14: keep the existing keywords (no ranking effect) except the unconditional "Free vegetable delivery" claim.
-  return {
-    ...meta,
-    keywords: [
-      `Fresh vegetables in ${storeConfig.defaultCity}`,
-      `Fresh fruits in ${storeConfig.defaultCity}`,
-      `Online sabzi delivery ${storeConfig.defaultCity}`,
-      `Online fruits and vegetables ${storeConfig.defaultCity}`,
-      `Vegetable home delivery ${storeConfig.defaultCity}`,
-      storeConfig.siteName,
-    ],
-  };
+  return { ...meta, keywords: HOME_KEYWORDS };
 }
+
+/**
+ * Owner's master keyword list. Meta keywords don't affect Google ranking; they are kept for other tools.
+ * Left out on purpose: "Free vegetable delivery Faridabad" (delivery is free only from ₹199) and Sector 10
+ * (not in the delivery area list) — keywords must not promise what the shop doesn't do.
+ */
+const HOME_KEYWORDS = [
+  "Fresh fruits and vegetables online Faridabad", "Fresh vegetables online", "Online vegetables Faridabad", "Online fresh fruits",
+  "Fresh vegetables near me", "Fresh fruits near me", "Fresh fruits and vegetables online", "Vegetable delivery Faridabad",
+  "Fruit delivery Faridabad", "Online sabzi delivery Faridabad", "Buy vegetables online Faridabad", "Vegetable home delivery Faridabad",
+  "Online vegetable shop Faridabad", "Fresh vegetables price list", "Online grocery Faridabad", "Cash on delivery vegetables",
+  "Fresh vegetables Sector 7 Faridabad", "Vegetable delivery Sector 8 Faridabad", "Online fruits Sector 9 Faridabad",
+  "Sabzi wala near me", "Fresh vegetable shop near me", "Online sabzi mandi Faridabad", "Faridabad vegetable market online",
+  "Ghar par sabzi delivery Faridabad", "Fresh fruits home delivery near me", "Rams Fresh Basket",
+];
 
 const safe = <T,>(p: Promise<T>, fallback: T) => p.catch((e) => (console.error("[home]", e), fallback));
 
@@ -184,7 +189,7 @@ export default async function HomePage() {
           ),
         }}
       />
-      <h1 className="sr-only">Fresh fruits &amp; vegetables in {storeConfig.defaultCity} — {settings.storeName}</h1>
+      <h1 className="sr-only">Fresh Fruits &amp; Vegetables Online in {storeConfig.defaultCity}</h1>
       <HeroIntro whatsapp={whatsapp} storeName={settings.storeName} />
       <TrustStrip codEnabled={settings.codEnabled} />
       <HeroCarousel slides={slides} />
