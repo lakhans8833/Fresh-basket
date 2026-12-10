@@ -182,3 +182,9 @@ input[type="search"]::-webkit-search-decoration {
     font-size: 16px;
   }
 }
+
+/* PWA install card + notification card (components/pwa). Used only through motion-safe: variants. */
+@keyframes rfb-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rfb-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes rfb-pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes rfb-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }

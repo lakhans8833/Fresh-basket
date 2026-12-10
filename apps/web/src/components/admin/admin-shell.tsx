@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  LayoutDashboard, ClipboardList, Package, FolderTree, Boxes, Truck, TicketPercent, MessageSquare, Settings, ExternalLink, LogOut, Menu, X, GalleryHorizontalEnd, UsersRound, Star } from "lucide-react";
+  LayoutDashboard, ClipboardList, Package, FolderTree, Boxes, Truck, TicketPercent, MessageSquare, Settings, ExternalLink, LogOut, Menu, X, GalleryHorizontalEnd, UsersRound, Star, BellRing } from "lucide-react";
 import { LEAVE_HELD_EVENT, requestLeave } from "./unsaved-guard";
 import { useSession } from "../account/session-context";
 import { BasketMark } from "../layout/logo";
@@ -22,6 +22,7 @@ const NAV: { href: string; label: string; icon: typeof LayoutDashboard; adminOnl
   { href: "/admin/delivery", label: "Delivery", icon: Truck, adminOnly: true },
   { href: "/admin/coupons", label: "Coupons", icon: TicketPercent, adminOnly: true },
   { href: "/admin/messages", label: "Messages", icon: MessageSquare },
+  { href: "/admin/notifications", label: "Notifications", icon: BellRing, adminOnly: true },
   { href: "/admin/reviews", label: "Reviews", icon: Star, adminOnly: true },
   { href: "/admin/users", label: "Users", icon: UsersRound, adminOnly: true },
   { href: "/admin/settings", label: "Settings", icon: Settings, adminOnly: true },

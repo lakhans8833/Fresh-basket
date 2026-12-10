@@ -7,7 +7,9 @@ import { SiteHeader, TopBar } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { MobileTabBar } from "@/components/layout/mobile-tab-bar";
 import { WhatsAppFloat } from "@/components/layout/whatsapp-float";
-import { InstallBanner } from "@/components/layout/install-app";
+import { InstallPromo } from "@/components/pwa/install-promo";
+import { NotifyCenter } from "@/components/pwa/notify-center";
+import { vapidPublicKey } from "@/lib/push";
 
 export default async function ShopLayout({ children }: { children: React.ReactNode }) {
   const [settings, categories] = await Promise.all([
@@ -18,6 +20,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
     }),
   ]);
   const whatsapp = resolveWhatsAppNumber(settings.whatsapp);
+  const pushKey = vapidPublicKey();
   const devNotes = [
     env.auth.mode === "dev" && "development login",
     env.payments.online === "mock" && "test payments (no real money)",
@@ -31,7 +34,6 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       ) : null}
       <TopBar announcement={settings.announcement} serviceArea={storeConfig.serviceArea} />
       <SiteHeader settings={settings} serviceArea={storeConfig.serviceArea} whatsappEnabled={Boolean(whatsapp)} />
-      <InstallBanner storeName={settings.storeName} />
       <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
         {children}
       </main>
@@ -40,7 +42,11 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
         categories={categories}
         paymentMethods={supportedPaymentMethods(settings)}
         serviceArea={storeConfig.serviceArea}
+        pushEnabled={Boolean(pushKey)}
       />
+      {/* PWA: one install card + notification opt-in (client-only, renders nothing until needed — no layout shift). */}
+      <InstallPromo />
+      <NotifyCenter publicKey={pushKey} />
       {whatsapp ? <WhatsAppFloat number={whatsapp} storeName={settings.storeName} /> : null}
       <CartBar />
       <MobileTabBar />
