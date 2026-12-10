@@ -54,18 +54,17 @@ export function ProductPurchase({ product, whatsappEnabled = false }: { product:
   return (
     <div className="mt-5">
       <div className="border-y border-line py-4">
-        <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        {/* Blinkit-style: the chosen pack once, above its price. Its ₹/kg is already on the pack card below,
+            so the old "500 g · ₹180/kg · You save ₹20" line (weight + ₹/kg shown twice) is gone. */}
+        <p className="text-[0.9375rem] font-semibold text-ink">{variant.label}{variant.note ? <span className="font-normal text-ink-soft"> ({variant.note})</span> : null}</p>
+        <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <span className="font-display text-[2rem] font-bold leading-none tabular-nums text-ink">{formatINR(variant.price)}</span>
           {variant.mrp && variant.mrp > variant.price ? <s className="text-base text-muted">MRP {formatINR(variant.mrp)}</s> : null}
           <DiscountBadge price={variant.price} mrp={variant.mrp} />
         </p>
-        <p className="mt-2 text-sm text-ink-soft">
-          <span className="font-medium text-ink">{variant.label}{variant.note ? ` (${variant.note})` : ""}</span>
-          {unitPriceLabel(variant.price, variant.label) ? <span className="tabular-nums"> · {unitPriceLabel(variant.price, variant.label)}</span> : null}
-          {variant.mrp && variant.mrp > variant.price ? (
-            <span className="font-semibold text-leaf-600"> · You save {formatINR(variant.mrp - variant.price)}</span>
-          ) : null}
-        </p>
+        {variant.mrp && variant.mrp > variant.price ? (
+          <p className="mt-2 text-sm font-semibold text-leaf-600">You save {formatINR(variant.mrp - variant.price)}</p>
+        ) : null}
       </div>
 
       <fieldset className="mt-5">
