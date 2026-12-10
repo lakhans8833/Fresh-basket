@@ -9,9 +9,9 @@ import { InfoPage } from "@/components/info/info-page";
 import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = pageMetadata({
-  title: `About ${storeConfig.siteName} | Fresh Produce in ${storeConfig.defaultCity}`,
+  title: `About ${storeConfig.siteName} | Local Vegetable Seller in ${storeConfig.defaultCity}`,
   absoluteTitle: true,
-  description: `Meet ${storeConfig.siteName}, founded by Ram Autar, for fresh fruit and vegetable home delivery in ${storeConfig.defaultCity}. ${storeConfig.defaultCity} Ki Mandi, Ab Aapke Ghar. Order on WhatsApp.`,
+  description: `Meet ${storeConfig.siteName}, a trusted local vegetable seller in ${storeConfig.defaultCity} founded by Ram Autar. ${storeConfig.defaultCity} Ki Mandi, Ab Aapke Ghar. Order on WhatsApp.`,
   path: "/about",
 });
 

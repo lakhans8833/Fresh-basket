@@ -53,19 +53,3 @@ export function deliveryPhrase(f: DeliveryFacts | null, opts: { fees?: boolean }
   return parts.join(", ");
 }
 
-/**
- * Spec §14 home meta description. With the owner's rules (min ₹99, ₹10–₹25 below ₹199, free from ₹199) it is exactly:
- * "Order fresh fruits and vegetables from Rams Fresh Basket in Faridabad. Min order ₹99, free delivery on ₹199+
- * orders, and cash or UPI payment on delivery." When areas disagree, the free-delivery part is dropped (never guessed).
- */
-export function homeDescription(f: DeliveryFacts | null, opts: { site: string; city: string; codEnabled: boolean }): string {
-  const lead = `Order fresh fruits and vegetables from ${opts.site} in ${opts.city}.`;
-  const phrase = deliveryPhrase(f);
-  const pay = opts.codEnabled ? "cash or UPI payment on delivery" : "";
-  if (phrase && pay) {
-    // "A, B, and C" when the phrase has two parts; "A. Cash or UPI payment on delivery." otherwise.
-    return phrase.includes(", ") ? `${lead} ${phrase}, and ${pay}.` : `${lead} ${phrase}. ${pay.charAt(0).toUpperCase()}${pay.slice(1)}.`;
-  }
-  const only = phrase || pay;
-  return only ? `${lead} ${only.charAt(0).toUpperCase()}${only.slice(1)}.` : lead;
-}

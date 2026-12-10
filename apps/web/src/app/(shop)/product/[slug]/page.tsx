@@ -33,9 +33,11 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   // Spec §9 template: "[Name] in Faridabad | Rams Fresh Basket". No price in the title or description:
   // prices change daily and a stale snippet price would disagree with the page (Screen = Cart = Schema).
   return pageMetadata({
-    title: `${p.name} in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
+    // Target keywords: "<product> price today Faridabad" and "buy <product> online" (owner's plan, 11 Dec 2026).
+    // The words "price today" point at the page; the amount itself stays on the page (prices change daily).
+    title: `${p.name} Price Today in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
     absoluteTitle: true,
-    description: clip(`Shop ${p.name.toLowerCase()} at ${storeConfig.siteName} in ${storeConfig.defaultCity}. Check current price and available pack sizes, order on WhatsApp and pay by cash or UPI on delivery.`),
+    description: clip(`Buy fresh ${p.name.toLowerCase()} online in ${storeConfig.defaultCity} at today's price from ${storeConfig.siteName}. Choose your pack size, order on WhatsApp and pay by cash or UPI on delivery.`),
     path: `/product/${p.slug}`,
     images: p.images[0] ? [{ url: p.images[0].url, alt: p.images[0].alt ?? p.name }] : undefined,
   });

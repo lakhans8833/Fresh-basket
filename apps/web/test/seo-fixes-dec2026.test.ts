@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { facetRedirectQuery, isNarrowedView, listingIndexing, normalisedFacets } from "@/lib/facets";
-import { deliveryFacts, deliveryPhrase, homeDescription, rupees } from "@/lib/delivery-facts";
+import { deliveryFacts, deliveryPhrase, rupees } from "@/lib/delivery-facts";
 import { pageMetadata, withIndexing } from "@/lib/seo";
 import { buildStoreJsonLd } from "@/lib/structured-data";
 
@@ -88,28 +88,21 @@ describe("R05 www → apex", () => {
   });
 });
 
-describe("§14 home meta description", () => {
-  const o = { site: "Rams Fresh Basket", city: "Faridabad", codEnabled: true };
-  it("matches the spec's replacement text exactly (153 characters) once the delivery data is fixed", () => {
-    const d = homeDescription(deliveryFacts(areas, 9900), o);
-    expect(d).toBe("Order fresh fruits and vegetables from Rams Fresh Basket in Faridabad. Min order ₹99, free delivery on ₹199+ orders, and cash or UPI payment on delivery.");
-    expect(d.length).toBe(153);
-    expect(d).not.toMatch(/free home delivery/i);
-  });
-  it("reads well while the live data still has mixed thresholds (₹199 and ₹499 rows)", () => {
-    const mixed = deliveryFacts([...areas, { fee: 2500, freeAbove: 49900, minOrder: 9900 }], 9900);
-    expect(homeDescription(mixed, o)).toBe("Order fresh fruits and vegetables from Rams Fresh Basket in Faridabad. Min order ₹99. Cash or UPI payment on delivery.");
-  });
-  it("never claims anything it can't read", () => {
-    expect(homeDescription(null, { ...o, codEnabled: false })).toBe("Order fresh fruits and vegetables from Rams Fresh Basket in Faridabad.");
-  });
-});
-
 describe("soft-404 fix: slug list is fetched over loopback first", () => {
   it("tries SLUG_ORIGIN, then 127.0.0.1:PORT, then the public origin", async () => {
     const { slugOrigins } = await import("@/proxy");
     expect(slugOrigins("https://ramsfreshbasket.com", { PORT: "3000" })).toEqual(["http://127.0.0.1:3000", "https://ramsfreshbasket.com"]);
     expect(slugOrigins("https://ramsfreshbasket.com", { SLUG_ORIGIN: "http://10.0.0.5:3000", NODE_ENV: "production" })).toEqual(["http://10.0.0.5:3000", "http://127.0.0.1:3000", "https://ramsfreshbasket.com"]);
     expect(slugOrigins("http://localhost:3000", {})).toEqual(["http://localhost:3000"]);
+  });
+});
+
+describe("owner's keyword plan (11 Dec 2026)", () => {
+  it("home description is the owner's text and makes no unconditional free-delivery claim", async () => {
+    const src = (await import("node:fs")).readFileSync("src/app/(shop)/page.tsx", "utf8");
+    expect(src).toContain("Buy fresh fruits and vegetables online in ${storeConfig.defaultCity} from ${storeConfig.siteName}. Enjoy quality produce, doorstep delivery and cash on delivery. Order today!");
+    expect(src).toContain("Fresh Fruits &amp; Vegetables Online in {storeConfig.defaultCity}</h1>");
+    expect(src).not.toMatch(/"Free vegetable delivery[^"]*",/);
+    expect(src).not.toMatch(/"[^"\n]*Sector 10[^"\n]*",/);
   });
 });

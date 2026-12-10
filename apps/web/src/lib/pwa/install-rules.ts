@@ -50,7 +50,7 @@ export const PROMO_DELAY_MS = 10_000;
 /** Pages where the card may appear (spec: homepage / shop / browsing — never cart, order, checkout, sign-in, account, admin). */
 export function promoAllowedOn(pathname: string): boolean {
   if (/^\/(cart|order|orders|checkout|pay|login|auth|account|admin|reset-password|buy-again)(\/|$)/.test(pathname)) return false;
-  return pathname === "/" || /^\/(shop|deals|in-season|categories|category\/[^/]+|product\/[^/]+)\/?$/.test(pathname);
+  return pathname === "/" || /^\/(shop|deals|in-season|categories|app|category\/[^/]+|product\/[^/]+)\/?$/.test(pathname);
 }
 
 export function snoozed(snoozedAt: number | null, now: number): boolean {

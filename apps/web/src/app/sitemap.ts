@@ -15,6 +15,7 @@ const STATIC: { path: string; priority: number; changeFrequency: "daily" | "week
   { path: "/contact", priority: 0.5, changeFrequency: "monthly" },
   { path: "/help", priority: 0.4, changeFrequency: "monthly" },
   { path: "/delivery-policy", priority: 0.4, changeFrequency: "monthly" },
+  { path: "/app", priority: 0.4, changeFrequency: "monthly" },
   { path: "/returns", priority: 0.2, changeFrequency: "yearly" },
   { path: "/privacy", priority: 0.2, changeFrequency: "yearly" },
   { path: "/terms", priority: 0.2, changeFrequency: "yearly" },
