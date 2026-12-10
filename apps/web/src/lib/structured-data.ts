@@ -34,6 +34,8 @@ export function buildStoreJsonLd(
     url: `${url}/`,
     logo: abs(s.logoUrl || "/icons/icon-512.png"),
     image: abs("/og-image.jpg"),
+    // Founder as stated on the About page (business source of truth, spec §2).
+    founder: { "@type": "Person", name: "Ram Autar" },
     areaServed: served.length ? served.map((name) => ({ "@type": "Place", name })) : { "@type": "City", name: opts.city },
   };
   if (s.supportEmail) store.email = s.supportEmail;

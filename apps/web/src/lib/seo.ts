@@ -46,3 +46,14 @@ export function clip(text: string, max = 160): string {
   const cut = t.slice(0, max - 1);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 20)).replace(/[\s,.;:—-]+$/, "")}…`;
 }
+
+/**
+ * R06/R07: a listing that must not be indexed gets `noindex, follow` and NO canonical link — a canonical to
+ * another URL plus noindex would be contradictory signals. Indexable views keep their clean self-canonical.
+ */
+export function withIndexing(meta: Metadata, mode: "index" | "noindex"): Metadata {
+  if (mode === "index") return meta;
+  const { alternates: _drop, ...rest } = meta;
+  void _drop;
+  return { ...rest, robots: { index: false, follow: true } };
+}

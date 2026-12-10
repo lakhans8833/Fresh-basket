@@ -81,7 +81,7 @@ export function ProductCard({ product, priority, variant: layout = "grid", prefe
       onChange={s.setCartQty}
       max={s.cartCap}
       label={`${product.name} ${v.label} in cart`}
-      className={cn("relative z-10 h-8 shrink-0 font-semibold [&>button]:size-8", stack ? "w-full @[8.25rem]:w-[4.75rem]" : "w-[4.75rem]")}
+      className={cn("relative z-10 h-8 shrink-0 font-semibold [&>button]:relative [&>button]:size-8 [&>button]:after:absolute [&>button]:after:-inset-y-1.5 [&>button]:after:inset-x-0 [&>button]:after:content-['']", stack ? "w-full @[8.25rem]:w-[4.75rem]" : "w-[4.75rem]")}
     />
   ) : (
     <button
@@ -89,7 +89,8 @@ export function ProductCard({ product, priority, variant: layout = "grid", prefe
       disabled={out || full}
       onClick={s.addToCart}
       className={cn(
-        "relative z-10 inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-3 text-[0.8125rem] font-bold tracking-wide transition-colors disabled:cursor-not-allowed",
+        // B12: 36 px button with an invisible 4 px hit-area extension above and below → 44 px tall touch target.
+        "relative z-10 inline-flex h-9 shrink-0 items-center after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] justify-center whitespace-nowrap rounded-lg px-3 text-[0.8125rem] font-bold tracking-wide transition-colors disabled:cursor-not-allowed",
         stack ? "w-full @[8.25rem]:w-[4.75rem]" : "w-[4.75rem]",
         out || full ? "bg-sage-100 text-[0.6875rem] font-semibold tracking-normal text-muted" : s.justAdded ? "bg-leaf-600 text-white" : "border border-leaf-600 bg-lime-50 text-leaf-600 hover:bg-leaf-600 hover:text-white",
       )}

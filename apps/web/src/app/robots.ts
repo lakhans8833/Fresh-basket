@@ -6,7 +6,10 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: "/",
+        // R08: product photos are served from /api/files/products/… — Google must be able to fetch them for
+        // image search and merchant listings. Only that public photo path is opened; the rest of /api/ stays blocked
+        // (Google applies the most specific matching rule, so this Allow wins over "Disallow: /api/").
+        allow: ["/", "/api/files/products/"],
         disallow: ["/admin", "/api/", "/account", "/checkout", "/order", "/orders/", "/pay/", "/login", "/cart", "/auth/", "/buy-again", "/reset-password"],
       },
     ],

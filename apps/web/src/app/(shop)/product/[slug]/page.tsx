@@ -16,6 +16,7 @@ import { ReviewsPanel } from "@/components/product/reviews-panel";
 import { Stars } from "@/components/product/stars";
 import { getProductReviews } from "@/lib/reviews";
 import { DeliveryPill, WhyShop } from "@/components/product/product-extras";
+import { jsonLdString } from "@/lib/structured-data";
 
 type Params = Promise<{ slug: string }>;
 
@@ -29,15 +30,12 @@ function titlePrice(price: number, label: string): string {
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const p = await getProduct((await params).slug);
   if (!p) return { title: "Product not found", robots: { index: false } };
-  const dv = defaultVariant(p.variants);
-  const from = dv ? ` at ₹${dv.price / 100} for ${dv.label}` : "";
-  const price = dv ? titlePrice(dv.price, dv.label) : null;
-  const lead = `Buy fresh ${p.name.toLowerCase()} online${from} at ${storeConfig.siteName}, with home delivery in ${storeConfig.serviceArea}.`;
+  // Spec §9 template: "[Name] in Faridabad | Rams Fresh Basket". No price in the title or description:
+  // prices change daily and a stale snippet price would disagree with the page (Screen = Cart = Schema).
   return pageMetadata({
-    // Owner's template: "[Name] — ₹[price]/kg | Fresh Sabzi Home Delivery Faridabad" (price of the pack the page opens on).
-    title: `${p.name}${price ? ` — ${price}` : ""} | Fresh Sabzi Home Delivery ${storeConfig.defaultCity}`,
+    title: `${p.name} in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
     absoluteTitle: true,
-    description: clip(p.description ? `${lead} ${p.description}` : lead),
+    description: clip(`Shop ${p.name.toLowerCase()} at ${storeConfig.siteName} in ${storeConfig.defaultCity}. Check current price and available pack sizes, order on WhatsApp and pay by cash or UPI on delivery.`),
     path: `/product/${p.slug}`,
     images: p.images[0] ? [{ url: p.images[0].url, alt: p.images[0].alt ?? p.name }] : undefined,
   });
@@ -55,9 +53,13 @@ export default async function ProductPage({ params }: { params: Params }) {
   const abs = (u: string) => (u.startsWith("http") ? u : `${storeConfig.siteUrl}${u}`);
   const shown = defaultVariant(product.variants);
   // Product structured data built only from real data: ratings only when approved customer reviews exist.
-  const jsonLd = {
+  // B08/R04: Google rejects a Product (merchant listing) without an image, so a product with no real photo yet
+  // gets NO Product markup — never a stand-in picture. Its breadcrumb is still published.
+  const jsonLd = product.images.length === 0 ? null : {
     "@context": "https://schema.org",
     "@type": "Product",
+    "@id": `${abs(`/product/${product.slug}`)}#product`,
+    url: abs(`/product/${product.slug}`),
     name: product.name,
     description: product.description ?? undefined,
     image: product.images.map((i) => abs(i.url)),
@@ -84,6 +86,17 @@ export default async function ProductPage({ params }: { params: Params }) {
       : {}),
   };
 
+  // BreadcrumbList matching the visible breadcrumb (Home › Category › Product).
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
+      { "@type": "ListItem", position: 2, name: product.categoryName, item: abs(`/category/${product.categorySlug}`) },
+      { "@type": "ListItem", position: 3, name: product.name, item: abs(`/product/${product.slug}`) },
+    ],
+  };
+
   // "Sold by weight" is derived from the pack labels; other notes are the highlights set in Admin.
   const byWeight = product.variants.length > 0 && product.variants.every((v) => packGrams(v.label) !== null);
   // Product information rows — only the ones the owner filled in under Admin → Products.
@@ -99,7 +112,8 @@ export default async function ProductPage({ params }: { params: Params }) {
   return (
     <>
       <div className="container-page pt-4 md:pt-6">
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+        {jsonLd ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} /> : null}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbJsonLd) }} />
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center [&_a]:-my-2.5 [&_a]:py-2.5 gap-1.5 text-[0.8125rem] text-ink-soft">
           <Link href="/" className="inline-flex items-center gap-1.5 hover:text-forest-800"><Home className="size-4 text-forest-800" aria-hidden /> Home</Link>
           <ChevronRight className="size-3.5" aria-hidden />

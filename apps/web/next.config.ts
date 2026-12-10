@@ -55,6 +55,15 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        // R05: one host. www.ramsfreshbasket.com → https://ramsfreshbasket.com, same path and query, permanent (308),
+        // in one hop. GSC saw both hosts (19% of crawl on www; /help picked the www canonical). If the host
+        // (Vercel/Hostinger) already redirects www at the edge this rule is simply never reached.
+        source: "/:path*",
+        has: [{ type: "host", value: "www.ramsfreshbasket.com" }],
+        destination: "https://ramsfreshbasket.com/:path*",
+        permanent: true,
+      },
+      {
         // Old /shop?category=slug links → clean category URLs.
         source: "/shop",
         has: [{ type: "query", key: "category", value: "(?<cat>[a-z0-9-]{1,60})" }],

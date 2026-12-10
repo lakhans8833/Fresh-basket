@@ -9,8 +9,9 @@ import { Grievance, policyDate } from "@/components/info/legal";
 import { displayWhatsApp, supportWhatsApp } from "@/components/info/support-contacts";
 
 export const metadata: Metadata = pageMetadata({
-  title: `Returns & Refunds Policy`,
-  description: `How ${storeConfig.siteName} handles damaged, missing or poor-quality fruits and vegetables — replacements and refunds for orders delivered in ${storeConfig.defaultCity}.`,
+  title: `Returns & Replacement Help | ${storeConfig.siteName} ${storeConfig.defaultCity}`,
+  absoluteTitle: true,
+  description: `Read ${storeConfig.siteName} return and replacement information for fresh fruits and vegetables in ${storeConfig.defaultCity}. Contact us on WhatsApp for help with your order.`,
   path: "/returns",
 });
 

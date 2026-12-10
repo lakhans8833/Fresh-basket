@@ -12,11 +12,15 @@ import { resolveWhatsAppNumber, storeConfig } from "@/config/store";
 import { InfoPage } from "@/components/info/info-page";
 import { ButtonLink } from "@/components/ui/button";
 
-export const metadata: Metadata = pageMetadata({
-  title: `Help & FAQs`,
-  description: `Answers about ordering fresh vegetables and fruits from ${storeConfig.siteName}: delivery slots, payment options, order changes and more in ${storeConfig.defaultCity}.`,
-  path: "/help",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const s = await getSettings().catch(() => null);
+  return pageMetadata({
+    title: `${storeConfig.siteName} Help & FAQs | ${storeConfig.defaultCity} Delivery`,
+    absoluteTitle: true,
+    description: `Find answers about ordering, pack sizes, minimum order, delivery areas, slots and payments at ${storeConfig.siteName}.${s?.supportHours ? ` Get WhatsApp support ${s.supportHours}.` : ""}`,
+    path: "/help",
+  });
+}
 
 const A = ({ href, children }: { href: string; children: ReactNode }) => (
   <Link href={href} className="font-medium text-leaf-600 underline underline-offset-4 hover:text-forest-800">{children}</Link>
@@ -47,14 +51,17 @@ export default async function HelpPage() {
       faqs: [
         {
           q: "How do I place an order?",
-          a: <p>Browse the <A href="/shop">shop</A>, choose a weight for each vegetable and add it to your cart. At checkout you sign in, pick or enter a delivery address, choose a delivery slot and a payment method, then place the order. You can follow it from <A href="/account/orders">your orders</A>.</p>,
+          // B06: with WhatsApp set up, orders are completed only on WhatsApp — no sign-in, pay on delivery.
+          a: whatsapp
+            ? <p>Add products to your <A href="/cart">cart</A>, choose a delivery slot, confirm your delivery details and send your order on WhatsApp. Pay by cash or UPI on delivery. No account or sign-in is needed.</p>
+            : <p>Browse the <A href="/shop">shop</A>, choose a weight for each vegetable and add it to your cart. At checkout you sign in, pick or enter a delivery address, choose a delivery slot and a payment method, then place the order. You can follow it from <A href="/account/orders">your orders</A>.</p>,
         },
         ...(whatsapp
           ? [{
               q: "How does ordering on WhatsApp work?",
               a: (
                 <p>
-                  Add vegetables to your <A href="/cart">cart</A> and tap <strong>Order on WhatsApp</strong>. Enter your name, mobile number, address and PIN code, then tap <strong>Proceed to WhatsApp</strong>. WhatsApp opens with your order already typed — your order reaches us only when you press <strong>Send</strong>. We reply on WhatsApp to confirm availability, the delivery charge for your area and the delivery time. No account is needed for WhatsApp orders.
+                  Add vegetables to your <A href="/cart">cart</A> and tap <strong>Order on WhatsApp</strong>. Enter your name, mobile number, address and PIN code, pick a delivery slot, review the order, then tap <strong>Confirm &amp; send on WhatsApp</strong>. WhatsApp opens with your order already typed — your order reaches us only when you press <strong>Send</strong>. We reply on WhatsApp to confirm availability, the delivery charge for your area and the delivery time. No account is needed for WhatsApp orders.
                 </p>
               ),
             }]
@@ -83,7 +90,7 @@ export default async function HelpPage() {
         },
         {
           q: "How do delivery slots work?",
-          a: <p>At checkout you choose a delivery date ({daysText}) and a time slot. Each slot stops taking orders at a cut-off time before it starts, and a slot can also close early once it&apos;s fully booked. Slot times and cut-offs are listed on the <A href="/delivery-policy">delivery policy</A> page.</p>,
+          a: <p>When you order you choose a delivery date ({daysText}) and a time slot. Each slot stops taking orders at a cut-off time before it starts, and a slot can also close early once it&apos;s fully booked. Slot times and cut-offs are listed on the <A href="/delivery-policy">delivery policy</A> page.</p>,
         },
         {
           q: "How can I track my order?",
@@ -121,11 +128,16 @@ export default async function HelpPage() {
       faqs: [
         {
           q: "Can I cancel my order?",
-          a: <p>Yes, until we start packing it. Open the order from <A href="/account/orders">your orders</A> and choose <strong>Cancel order</strong>. Once an order is packed or out for delivery it can no longer be cancelled online — please <A href="/contact">contact us</A> instead.</p>,
+          a: whatsapp
+            ? <p>Yes, until we start packing it — message us on WhatsApp with your order ID. Signed-in customers can also open the order from <A href="/account/orders">your orders</A> and choose <strong>Cancel order</strong>.</p>
+            : <p>Yes, until we start packing it. Open the order from <A href="/account/orders">your orders</A> and choose <strong>Cancel order</strong>. Once an order is packed or out for delivery it can no longer be cancelled online — please <A href="/contact">contact us</A> instead.</p>,
         },
         {
           q: "How do refunds work?",
-          a: <p>If an order you already paid for online is cancelled, it&apos;s marked <strong>Refund pending</strong> and the refund is made to your original payment method; the order page shows <strong>Refunded</strong> once it has been issued. For problems with delivered items, see our <A href="/returns">returns &amp; refunds</A> policy.</p>,
+          // B07: WhatsApp orders are paid on delivery, so there is no "paid online" refund to describe.
+          a: whatsapp
+            ? <p>For cancellation, refund or replacement assistance, contact us on WhatsApp. Payment is collected by cash or UPI on delivery. For problems with delivered items, see our <A href="/returns">returns &amp; refunds</A> policy.</p>
+            : <p>If an order you already paid for online is cancelled, it&apos;s marked <strong>Refund pending</strong> and the refund is made to your original payment method; the order page shows <strong>Refunded</strong> once it has been issued. For problems with delivered items, see our <A href="/returns">returns &amp; refunds</A> policy.</p>,
         },
       ],
     },

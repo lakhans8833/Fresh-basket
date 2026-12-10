@@ -9,11 +9,18 @@ import { getSession } from "@/lib/auth";
 import { InfoPage } from "@/components/info/info-page";
 import { ContactForm } from "@/components/info/contact-form";
 
-export const metadata: Metadata = pageMetadata({
-  title: `Contact Us — Call or WhatsApp`,
-  description: `Contact ${storeConfig.siteName} about an order, delivery or anything else. We deliver fresh fruits and vegetables across ${storeConfig.serviceArea}.`,
-  path: "/contact",
-});
+// Contact details in the description come from Admin → Settings → Customer support (never typed in here).
+export async function generateMetadata(): Promise<Metadata> {
+  const s = await getSettings().catch(() => null);
+  const wa = s ? supportWhatsApp(s) : null;
+  const reach = [wa ? `WhatsApp ${displayWhatsApp(wa)}` : null, s?.supportEmail ? `email ${s.supportEmail}` : null].filter(Boolean).join(" or ");
+  return pageMetadata({
+    title: `Contact ${storeConfig.siteName} | ${storeConfig.defaultCity} Delivery Support`,
+    absoluteTitle: true,
+    description: `Contact ${storeConfig.siteName} for fruit and vegetable delivery in ${storeConfig.defaultCity}.${reach ? ` ${reach.charAt(0).toUpperCase()}${reach.slice(1)}` : ""}${s?.supportHours ? `${reach ? "," : ""} ${s.supportHours}` : ""}${reach || s?.supportHours ? "." : ""}`,
+    path: "/contact",
+  });
+}
 
 export default async function ContactPage({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
   const [s, session, sp] = await Promise.all([getSettings(), getSession(), searchParams]);

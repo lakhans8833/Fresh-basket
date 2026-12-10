@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
+import { deliveryPhrase } from "@/lib/delivery-facts";
+import { loadDeliveryFacts } from "@/lib/delivery-facts-server";
 import { storeConfig } from "@/config/store";
 import Link from "next/link";
 import { formatINR, formatSlotTime } from "@freshbasket/shared";
@@ -7,12 +9,16 @@ import { getSettings } from "@/lib/settings";
 import { listActiveDeliveryAreas, listActiveSlots } from "@/lib/delivery";
 import { InfoPage } from "@/components/info/info-page";
 
-export const metadata: Metadata = pageMetadata({
-  title: `Delivery Areas, Slots & Charges | ${storeConfig.siteName} ${storeConfig.defaultCity}`,
-  absoluteTitle: true,
-  description: `Where ${storeConfig.siteName} delivers in ${storeConfig.serviceArea}, the available delivery slots, delivery charges and the minimum order for fresh vegetables and fruits.`,
-  path: "/delivery-policy",
-});
+// B01/B03: the numbers in the description are read from Admin → Delivery — the same records as this page's table.
+export async function generateMetadata(): Promise<Metadata> {
+  const phrase = deliveryPhrase(await loadDeliveryFacts(), { fees: true });
+  return pageMetadata({
+    title: `Delivery Policy & Slots in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
+    absoluteTitle: true,
+    description: `Read ${storeConfig.siteName} delivery rules in ${storeConfig.defaultCity}${phrase ? `: ${phrase.replace(/^Min/, "minimum")}` : ""}. Check slot timings and delivery areas.`,
+    path: "/delivery-policy",
+  });
+}
 
 function cutoffText(startTime: string, cutoffMinutes: number) {
   if (cutoffMinutes === 0) return "Until the slot starts";

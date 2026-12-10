@@ -12,25 +12,34 @@ import { DeliveryCharges, faqJsonLd, HeroIntro, HomeFaq, homeFaqs, HowItWorks3, 
 import { PromoStrip } from "@/components/home/promo-strip";
 import { buildStoreJsonLd, jsonLdString } from "@/lib/structured-data";
 import { pageMetadata } from "@/lib/seo";
+import { homeDescription } from "@/lib/delivery-facts";
+import { loadDeliveryFacts } from "@/lib/delivery-facts-server";
 
 // Home: absolute title with the keyword first and the brand last, canonical "/", full OG set.
-export const metadata: Metadata = {
-  ...pageMetadata({
+// B01: the description states the minimum order and free-delivery threshold read from Admin → Delivery
+// (the same records checkout uses), never an unconditional "free home delivery".
+export async function generateMetadata(): Promise<Metadata> {
+  const [facts, settings] = await Promise.all([loadDeliveryFacts(), getSettings().catch(() => null)]);
+  const description = homeDescription(facts, { site: storeConfig.siteName, city: storeConfig.defaultCity, codEnabled: settings?.codEnabled !== false });
+  const meta = pageMetadata({
     title: `Fresh Fruits & Vegetables in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
     absoluteTitle: true,
-    description: `Order fresh fruits and vegetables online from ${storeConfig.siteName}. Enjoy quality produce, free home delivery and cash on delivery in ${storeConfig.serviceArea}.`,
+    description,
     path: "/",
-  }),
-  keywords: [
-    `Fresh vegetables in ${storeConfig.defaultCity}`,
-    `Fresh fruits in ${storeConfig.defaultCity}`,
-    `Online sabzi delivery ${storeConfig.defaultCity}`,
-    `Online fruits and vegetables ${storeConfig.defaultCity}`,
-    `Vegetable home delivery ${storeConfig.defaultCity}`,
-    `Free vegetable delivery ${storeConfig.defaultCity}`,
-    storeConfig.siteName,
-  ],
-};
+  });
+  // Spec §14: keep the existing keywords (no ranking effect) except the unconditional "Free vegetable delivery" claim.
+  return {
+    ...meta,
+    keywords: [
+      `Fresh vegetables in ${storeConfig.defaultCity}`,
+      `Fresh fruits in ${storeConfig.defaultCity}`,
+      `Online sabzi delivery ${storeConfig.defaultCity}`,
+      `Online fruits and vegetables ${storeConfig.defaultCity}`,
+      `Vegetable home delivery ${storeConfig.defaultCity}`,
+      storeConfig.siteName,
+    ],
+  };
+}
 
 const safe = <T,>(p: Promise<T>, fallback: T) => p.catch((e) => (console.error("[home]", e), fallback));
 
@@ -118,7 +127,7 @@ export default async function HomePage() {
       ? [{
           id: "free-delivery",
           badge: `${pinCount} delivery ${pinCount === 1 ? "area" : "areas"}`,
-          title: ["Free Delivery", `on Orders Above ${formatINR(freeAbove)}`] as [string, string],
+          title: ["Free Delivery", `on Orders of ${formatINR(freeAbove)}+`] as [string, string],
           subtitle: "Fill your basket and the delivery charge disappears at checkout.",
           cta: { href: "/shop", label: "Fill my basket" },
           secondary: { href: "/delivery-policy", label: "Delivery areas" },

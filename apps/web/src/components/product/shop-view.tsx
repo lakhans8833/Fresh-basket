@@ -11,6 +11,10 @@ import { EmptyState } from "../ui/feedback";
 import { ButtonLink } from "../ui/button";
 import { WhatsAppIcon } from "../ui/whatsapp-icon";
 import { cn } from "../ui/cn";
+import { DISCOUNT_KEYS, normalisedFacets, PRICE_KEYS } from "@/lib/facets";
+
+/** R06: links to filtered/sorted views carry rel="nofollow" so crawlers don't chase every combination. */
+const facetRel = (href: string) => (href.includes("?") ? "nofollow" : undefined);
 
 export const SORTS: SortKey[] = ["featured", "price_asc", "price_desc", "name"];
 
@@ -51,8 +55,9 @@ export function parseShopFilters(sp: Record<string, string | string[] | undefine
     seasonal: one("seasonal") === "1",
     inStock: one("inStock") === "1",
     sort: sortParam && SORTS.includes(sortParam) ? sortParam : "featured",
-    prices: (one("price") ?? "").split(",").filter((p) => PRICE_BUCKETS.some((b) => b.key === p)),
-    discounts: (one("off") ?? "").split(",").filter((p) => DISCOUNT_BUCKETS.some((b) => b.key === p)),
+    // Same normaliser as the redirect/robots rules (lib/facets.ts), so "25 " (a decoded "25+") still filters.
+    prices: normalisedFacets(sp).price,
+    discounts: normalisedFacets(sp).off,
   };
 }
 
@@ -65,9 +70,10 @@ function hrefFor(f: ShopFilters, patch: Partial<{ category: string | null; q: st
   if (patch.inStock ?? f.inStock) next.set("inStock", "1");
   const sort = patch.sort ?? f.sort;
   if (sort !== "featured") next.set("sort", sort);
-  const prices = patch.prices ?? f.prices;
+  // Canonical bucket order, so a link never points at a permutation that would be redirected (R06).
+  const prices = PRICE_KEYS.filter((k) => (patch.prices ?? f.prices).includes(k));
   if (prices.length) next.set("price", prices.join(","));
-  const discounts = patch.discounts ?? f.discounts;
+  const discounts = DISCOUNT_KEYS.filter((k) => (patch.discounts ?? f.discounts).includes(k));
   if (discounts.length) next.set("off", discounts.join(","));
   // In-season has its own page (/in-season); /shop?seasonal=1 redirects there.
   const base = category ? `/category/${category}` : seasonal ? "/in-season" : "/shop";
@@ -97,6 +103,7 @@ export async function ShopView({ filters: f, categories, whatsapp }: { filters: 
     <Link
       key={label}
       href={link}
+      rel={facetRel(link)}
       scroll={false}
       aria-current={on ? "true" : undefined}
       className={cn(
@@ -110,7 +117,7 @@ export async function ShopView({ filters: f, categories, whatsapp }: { filters: 
   );
 
   const checkboxLink = (label: string, on: boolean, link: string) => (
-    <Link href={link} scroll={false} role="checkbox" aria-checked={on} className="flex items-center gap-3 rounded-lg px-2 py-2 text-[0.9375rem] text-ink-soft hover:bg-sage-50">
+    <Link href={link} rel={facetRel(link)} scroll={false} role="checkbox" aria-checked={on} className="flex items-center gap-3 rounded-lg px-2 py-2 text-[0.9375rem] text-ink-soft hover:bg-sage-50">
       <span className={cn("grid size-[1.15rem] shrink-0 place-items-center rounded border-2", on ? "border-forest-800 bg-forest-800 text-white" : "border-sage-200 bg-white")}>
         {on ? <Check className="size-3" aria-hidden /> : null}
       </span>
@@ -162,6 +169,7 @@ export async function ShopView({ filters: f, categories, whatsapp }: { filters: 
               <li key={c.key}>
                 <Link
                   href={c.href}
+                  rel={facetRel(c.href)}
                   scroll={false}
                   aria-current={c.on ? "true" : undefined}
                   className={cn(

@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
-import { pageMetadata } from "@/lib/seo";
+import { pageMetadata, withIndexing } from "@/lib/seo";
+import { facetRedirectQuery, listingIndexing } from "@/lib/facets";
+import { rupees } from "@/lib/delivery-facts";
+import { loadDeliveryFacts } from "@/lib/delivery-facts-server";
 import { permanentRedirect } from "next/navigation";
 import { listCategories } from "@/lib/catalog";
 import { getSettings } from "@/lib/settings";
@@ -11,12 +14,15 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 export async function generateMetadata({ searchParams }: { searchParams: SP }): Promise<Metadata> {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 60) : null;
+  const facts = q ? null : await loadDeliveryFacts();
+  const min = facts && facts.minOrder > 0 ? ` Minimum order ${rupees(facts.minOrder)};` : "";
   const base = pageMetadata({
-    title: q ? `Search: ${q}` : `Buy Fresh Vegetables & Fruits Online in ${storeConfig.defaultCity}`,
-    description: `Shop the full range of fresh vegetables and fruits online — leafy greens, everyday vegetables, roots and seasonal fruit — with home delivery in ${storeConfig.serviceArea}.`,
+    title: q ? `Search: ${q} | ${storeConfig.siteName}` : `Shop Fresh Produce in ${storeConfig.defaultCity} | ${storeConfig.siteName}`,
+    absoluteTitle: true,
+    description: `Shop fresh fruits and vegetables in ${storeConfig.defaultCity} with flexible pack sizes at ${storeConfig.siteName}.${min} order on WhatsApp and pay on delivery.`.replace(". order", ". Order"),
     path: "/shop",
   });
-  return { ...base, robots: q ? { index: false, follow: true } : undefined };
+  return withIndexing(base, listingIndexing(sp));
 }
 
 export default async function ShopPage({ searchParams }: { searchParams: SP }) {
@@ -33,6 +39,8 @@ export default async function ShopPage({ searchParams }: { searchParams: SP }) {
     for (const [k, v] of Object.entries(sp)) if (k !== "seasonal" && typeof v === "string") rest.set(k, v);
     permanentRedirect(`/in-season${rest.size ? `?${rest}` : ""}`);
   }
+  const normalised = facetRedirectQuery(sp);
+  if (normalised !== null) permanentRedirect(`/shop${normalised ? `?${normalised}` : ""}`);
   const [categories, settings] = await Promise.all([listCategories(), getSettings()]);
   return <ShopView filters={parseShopFilters(sp, null)} categories={categories} settings={settings} whatsapp={resolveWhatsAppNumber(settings.whatsapp)} />;
 }

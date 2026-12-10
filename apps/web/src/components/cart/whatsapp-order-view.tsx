@@ -172,6 +172,9 @@ export function WhatsAppOrderView({
     if (!whatsappNumber) return setFormError("WhatsApp ordering isn't set up yet. Please use Proceed to Checkout instead.");
     if (!quote || loading) return setFormError("Prices are still updating — please try again in a moment.");
     if (!area) return setFormError("We don't deliver to this PIN code yet. Message us on WhatsApp to ask, or try another address.");
+    // Live check (T01): a ₹73 cart reached "Review order" and only got a vague error — name the minimum instead.
+    const short = blocking.find((i) => i.code === "BELOW_MIN_ORDER");
+    if (short && short.code === "BELOW_MIN_ORDER") return setFormError(`Minimum order is ${formatINR(short.minOrder)}. Add ${formatINR(short.shortBy)} more to your cart.`);
     if (blocking.length) return setFormError("Some items in your cart need attention before you can order.");
     if (guestCoupon) return setFormError("Coupons need an account. Sign in to use your coupon, or remove it in the cart to order as a guest.");
     if (slots === null) {
@@ -356,12 +359,8 @@ export function WhatsAppOrderView({
           <p className="mt-3 text-xs text-muted">Prices and charges are checked again on our server when you confirm.</p>
           {formError ? <Notice tone="error" className="mt-4">{formError}</Notice> : null}
           {guestBlocked ? (
-            // Two ways to order: if WhatsApp ordering is blocked for this number, the website checkout still works
-            // (the cart is kept), and the customer can ask about the earlier order on WhatsApp.
-            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-              <ButtonLink href={profile ? "/checkout" : "/login?next=/checkout"} size="lg" variant="dark" className="rounded-xl">
-                <ShoppingBasket className="size-5" aria-hidden /> Order on the website
-              </ButtonLink>
+            // B06: WhatsApp is the only order route, so a blocked number asks about its earlier order on WhatsApp.
+            <div className="mt-3 grid gap-2.5">
               {whatsappNumber ? (
                 <a
                   href={buildWhatsAppUrl(whatsappNumber, `Hi ${storeName}, I placed an order earlier with mobile ${review.phone} and it is waiting for confirmation.`)}
@@ -382,11 +381,6 @@ export function WhatsAppOrderView({
               <Pencil className="size-4" aria-hidden /> Edit details
             </Button>
           </div>
-          {!guestBlocked ? (
-            <p className="mt-3 text-center text-sm text-muted">
-              Prefer not to use WhatsApp? <Link href={profile ? "/checkout" : "/login?next=/checkout"} className="font-semibold text-forest-800 underline">Order on the website instead</Link>
-            </p>
-          ) : null}
         </section>
       </div>
     );
@@ -591,7 +585,8 @@ export function WhatsAppOrderView({
             </div>
           </OrderSummary>
           <p className="px-1 text-xs leading-relaxed text-muted">
-            Prices, delivery charges and the total are calculated on our server when you confirm. Online and UPI payments show as “Payment pending” until the payment is verified.
+            Prices, delivery charges and the total are calculated on our server when you confirm.{" "}
+            {paymentMethods.every((m) => m === "cod") ? "You pay by cash or UPI when your order arrives." : "Online and UPI payments show as “Payment pending” until the payment is verified."}
           </p>
         </aside>
       </div>
